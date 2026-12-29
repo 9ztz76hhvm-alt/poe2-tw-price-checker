@@ -7,3 +7,5 @@
 交易資料與掛單來自台服官方交易站 `https://pathofexile.tw/trade2` 及其公開的 `/api/trade2` 介面。
 
 Windows 版使用 Koffi（MIT）呼叫系統的前景視窗與按鍵函式，避免每次查價都啟動 PowerShell。
+
+以系統管理員執行時，程式會關閉 Chromium 沙箱，避免 Windows 無法建立 GPU 與畫面行程而在啟動後立刻結束。

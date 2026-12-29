@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { looksLikeItemText } from "../shared/parser";
 import type { PriceCheckResult } from "../shared/types";
 import { logLine } from "./log";
-import { getForegroundWindowInfo, sendCopyChord } from "./windows-input";
+import { getForegroundWindowInfo, isCurrentProcessElevated, sendCopyChord } from "./windows-input";
+import { wasSandboxDisabledForElevation } from "./windows-sandbox";
 
 const SAMPLE_ITEM = `物品種類: 戒指
 稀有度: 傳奇
@@ -52,6 +53,8 @@ interface SmokeReport {
   tradeUrl: string;
   itemName: string;
   foregroundTitle: string;
+  elevated: boolean | null;
+  sandboxDisabledForElevation: boolean;
   errors: string[];
 }
 
@@ -152,6 +155,8 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     tradeUrl: "",
     itemName: "",
     foregroundTitle: "",
+    elevated: isCurrentProcessElevated(),
+    sandboxDisabledForElevation: wasSandboxDisabledForElevation(),
     errors: [],
   };
 

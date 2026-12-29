@@ -19,6 +19,7 @@ interface NativeApi {
   getWindowThreadProcessId: (hwnd: unknown, pidOut: number[]) => number;
   keybdEvent: (vk: number, scan: number, flags: number, extra: number) => void;
   isUserAnAdmin: () => boolean;
+  getCurrentProcess: () => unknown;
   openProcess: (access: number, inherit: boolean, pid: number) => unknown;
   closeHandle: (handle: unknown) => boolean;
   openProcessToken: (process: unknown, access: number, tokenOut: unknown[]) => boolean;
@@ -64,6 +65,7 @@ function loadNativeApi(): NativeApi | null {
         "void __stdcall keybd_event(uint8_t bVk, uint8_t bScan, uint32_t dwFlags, uintptr_t dwExtraInfo)",
       ),
       isUserAnAdmin: shell32.func("bool __stdcall IsUserAnAdmin()"),
+      getCurrentProcess: kernel32.func("void * __stdcall GetCurrentProcess()"),
       openProcess: kernel32.func(
         "void * __stdcall OpenProcess(uint32_t dwDesiredAccess, bool bInheritHandle, uint32_t dwProcessId)",
       ),
@@ -84,11 +86,38 @@ function loadNativeApi(): NativeApi | null {
   }
 }
 
+function currentProcessTokenElevated(api: NativeApi): boolean | null {
+  let tokenHandle: unknown = null;
+  try {
+    const tokenOut: unknown[] = [null];
+    if (!api.openProcessToken(api.getCurrentProcess(), TOKEN_QUERY, tokenOut) || !tokenOut[0]) {
+      return null;
+    }
+    tokenHandle = tokenOut[0];
+    const info = Buffer.alloc(4);
+    const returned = [0];
+    if (!api.getTokenInformation(tokenHandle, TOKEN_ELEVATION, info, info.length, returned)) {
+      return null;
+    }
+    return info.readUInt32LE(0) !== 0;
+  } catch {
+    return null;
+  } finally {
+    try {
+      if (tokenHandle) api.closeHandle(tokenHandle);
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export function isCurrentProcessElevated(): boolean | null {
   if (process.platform !== "win32") return null;
   const api = loadNativeApi();
   if (api) {
     try {
+      const elevated = currentProcessTokenElevated(api);
+      if (elevated !== null) return elevated;
       return Boolean(api.isUserAnAdmin());
     } catch (error) {
       logLine("檢查本程式權限失敗", error instanceof Error ? error.message : String(error));

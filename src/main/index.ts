@@ -1,3 +1,4 @@
+import { wasSandboxDisabledForElevation } from "./windows-sandbox";
 import {
   app,
   BrowserWindow,
@@ -460,7 +461,12 @@ if (!gotLock) {
     app.setAppUserModelId("tw.poe2.pricecheck");
     settings = loadSettings();
     trade = new TradeClient(join(app.getPath("userData"), "trade-cache"), () => settings);
-    logLine("程式啟動", { version: app.getVersion(), smokeMode, argv: process.argv.slice(1) });
+    logLine("程式啟動", {
+      version: app.getVersion(),
+      smokeMode,
+      argv: process.argv.slice(1),
+      sandboxDisabledForElevation: wasSandboxDisabledForElevation(),
+    });
     setupIpc();
     try {
       createTray();
