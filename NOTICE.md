@@ -1,0 +1,7 @@
+# 說明與致謝
+
+本程式是獨立實作的《流亡黯道 2》台服查價工具，不是官方產品，也與 Grinding Gear Games、熱酷科技無關。
+
+操作方式參考了社群常見的查價流程：在遊戲中複製物品文字、解析後查詢官方交易站。這個流程見於 Awakened PoE Trade 與 Exiled Exchange 2（皆為 MIT 授權）。本倉庫沒有複製那些專案的原始碼。
+
+交易資料與掛單來自台服官方交易站 `https://pathofexile.tw/trade2` 及其公開的 `/api/trade2` 介面。

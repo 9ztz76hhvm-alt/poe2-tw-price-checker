@@ -1,0 +1,71 @@
+{
+  "name": "poe2-tw-pricecheck",
+  "version": "1.0.0",
+  "description": "Path of Exile 2 Taiwan server price checker overlay",
+  "author": "poe2-tw-pricecheck contributors",
+  "license": "MIT",
+  "main": "dist/main/index.js",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-renderer.mjs",
+    "start": "npm run build && electron .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "live-check": "npm run build && node scripts/live-check.mjs",
+    "dist:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",
+    "pack": "npm run build && electron-builder --dir"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  },
+  "build": {
+    "appId": "tw.poe2.pricecheck",
+    "productName": "流亡黯道2台服查價",
+    "copyright": "Copyright (c) 2026 poe2-tw-pricecheck contributors",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "dist/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraMetadata": {
+      "main": "dist/main/index.js"
+    },
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "Poe2TwPriceCheck-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Poe2TwPriceCheck-${version}-portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Poe2TwPriceCheck-${version}-setup.exe",
+      "shortcutName": "流亡黯道2台服查價",
+      "uninstallDisplayName": "流亡黯道2台服查價",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

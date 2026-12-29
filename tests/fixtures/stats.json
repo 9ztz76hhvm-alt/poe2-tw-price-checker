@@ -1,0 +1,436 @@
+{
+  "result": [
+    {
+      "id": "explicit",
+      "label": "隨機屬性",
+      "entries": [
+        {
+          "id": "explicit.stat_3299347043",
+          "text": "#最大生命",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_4220027924",
+          "text": "#%冰冷抗性",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_3372524247",
+          "text": "#%火焰抗性",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_1671376347",
+          "text": "#%閃電抗性",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_3917489142",
+          "text": "增加#%找到的物品稀有度",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_3325883026",
+          "text": "#每秒生命回復",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_3032590688",
+          "text": "攻擊附加#至#物理傷害",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_1368271171",
+          "text": "每個被擊殺的敵人，獲得#魔力",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_1509134228",
+          "text": "增加#%物理傷害",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_3336890334",
+          "text": "附加#至#閃電傷害",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_681332047",
+          "text": "增加#%攻擊速度",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_2694482655",
+          "text": "#%的暴擊傷害加成",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_674553446",
+          "text": "攻擊附加#至#混沌傷害",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_3972229254",
+          "text": "#%的護甲值也會套用至混沌傷害",
+          "type": "explicit"
+        }
+      ]
+    },
+    {
+      "id": "implicit",
+      "label": "固性屬性",
+      "entries": [
+        {
+          "id": "implicit.stat_3917489142",
+          "text": "增加#%找到的物品稀有度",
+          "type": "implicit"
+        },
+        {
+          "id": "implicit.stat_4220027924",
+          "text": "#%冰冷抗性",
+          "type": "implicit"
+        },
+        {
+          "id": "implicit.stat_3372524247",
+          "text": "#%火焰抗性",
+          "type": "implicit"
+        },
+        {
+          "id": "implicit.stat_1671376347",
+          "text": "#%閃電抗性",
+          "type": "implicit"
+        },
+        {
+          "id": "implicit.stat_3299347043",
+          "text": "#最大生命",
+          "type": "implicit"
+        },
+        {
+          "id": "implicit.stat_3032590688",
+          "text": "攻擊附加#至#物理傷害",
+          "type": "implicit"
+        },
+        {
+          "id": "implicit.stat_3325883026",
+          "text": "#每秒生命回復",
+          "type": "implicit"
+        },
+        {
+          "id": "implicit.stat_681332047",
+          "text": "增加#%攻擊速度",
+          "type": "implicit"
+        },
+        {
+          "id": "implicit.stat_2694482655",
+          "text": "#%的暴擊傷害加成",
+          "type": "implicit"
+        }
+      ]
+    },
+    {
+      "id": "fractured",
+      "label": "破裂",
+      "entries": [
+        {
+          "id": "fractured.stat_3299347043",
+          "text": "#最大生命",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_1509134228",
+          "text": "增加#%物理傷害",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_3372524247",
+          "text": "#%火焰抗性",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_3325883026",
+          "text": "#每秒生命回復",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_3336890334",
+          "text": "附加#至#閃電傷害",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_4220027924",
+          "text": "#%冰冷抗性",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_1671376347",
+          "text": "#%閃電抗性",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_3917489142",
+          "text": "增加#%找到的物品稀有度",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_1368271171",
+          "text": "每個被擊殺的敵人，獲得#魔力",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_3032590688",
+          "text": "攻擊附加#至#物理傷害",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_2694482655",
+          "text": "#%的暴擊傷害加成",
+          "type": "fractured"
+        },
+        {
+          "id": "fractured.stat_681332047",
+          "text": "增加#%攻擊速度",
+          "type": "fractured"
+        }
+      ]
+    },
+    {
+      "id": "crafted",
+      "label": "已工藝",
+      "entries": [
+        {
+          "id": "crafted.stat_3917489142",
+          "text": "增加#%找到的物品稀有度",
+          "type": "crafted"
+        },
+        {
+          "id": "crafted.stat_1671376347",
+          "text": "#%閃電抗性",
+          "type": "crafted"
+        },
+        {
+          "id": "crafted.stat_3372524247",
+          "text": "#%火焰抗性",
+          "type": "crafted"
+        },
+        {
+          "id": "crafted.stat_4220027924",
+          "text": "#%冰冷抗性",
+          "type": "crafted"
+        },
+        {
+          "id": "crafted.stat_3299347043",
+          "text": "#最大生命",
+          "type": "crafted"
+        },
+        {
+          "id": "crafted.stat_3336890334",
+          "text": "附加#至#閃電傷害",
+          "type": "crafted"
+        },
+        {
+          "id": "crafted.stat_681332047",
+          "text": "增加#%攻擊速度",
+          "type": "crafted"
+        },
+        {
+          "id": "crafted.stat_1509134228",
+          "text": "增加#%物理傷害",
+          "type": "crafted"
+        }
+      ]
+    },
+    {
+      "id": "enchant",
+      "label": "附魔",
+      "entries": [
+        {
+          "id": "enchant.stat_3372524247",
+          "text": "#%火焰抗性",
+          "type": "enchant"
+        },
+        {
+          "id": "enchant.stat_1671376347",
+          "text": "#%閃電抗性",
+          "type": "enchant"
+        },
+        {
+          "id": "enchant.stat_4220027924",
+          "text": "#%冰冷抗性",
+          "type": "enchant"
+        },
+        {
+          "id": "enchant.stat_3299347043",
+          "text": "#最大生命",
+          "type": "enchant"
+        },
+        {
+          "id": "enchant.stat_2694482655",
+          "text": "#%的暴擊傷害加成",
+          "type": "enchant"
+        },
+        {
+          "id": "enchant.stat_3336890334",
+          "text": "附加#至#閃電傷害",
+          "type": "enchant"
+        },
+        {
+          "id": "enchant.stat_1509134228",
+          "text": "增加#%物理傷害",
+          "type": "enchant"
+        },
+        {
+          "id": "enchant.stat_3917489142",
+          "text": "增加#%找到的物品稀有度",
+          "type": "enchant"
+        },
+        {
+          "id": "enchant.stat_1368271171",
+          "text": "每個被擊殺的敵人，獲得#魔力",
+          "type": "enchant"
+        }
+      ]
+    },
+    {
+      "id": "rune",
+      "label": "增幅",
+      "entries": [
+        {
+          "id": "rune.stat_1509134228",
+          "text": "增加#%物理傷害",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_3372524247",
+          "text": "#%火焰抗性",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_1671376347",
+          "text": "#%閃電抗性",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_4220027924",
+          "text": "#%冰冷抗性",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_3336890334",
+          "text": "附加#至#閃電傷害",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_3299347043",
+          "text": "#最大生命",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_2694482655",
+          "text": "#%的暴擊傷害加成",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_1368271171",
+          "text": "每個被擊殺的敵人，獲得#魔力",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_681332047",
+          "text": "增加#%攻擊速度",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_3032590688",
+          "text": "攻擊附加#至#物理傷害",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_3917489142",
+          "text": "增加#%找到的物品稀有度",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_3972229254",
+          "text": "#%的護甲值也會套用至混沌傷害",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_3325883026",
+          "text": "#每秒生命回復",
+          "type": "augment"
+        }
+      ]
+    },
+    {
+      "id": "desecrated",
+      "label": "褻瀆",
+      "entries": [
+        {
+          "id": "desecrated.stat_3299347043",
+          "text": "#最大生命",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_1671376347",
+          "text": "#%閃電抗性",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_1509134228",
+          "text": "增加#%物理傷害",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_3372524247",
+          "text": "#%火焰抗性",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_4220027924",
+          "text": "#%冰冷抗性",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_3917489142",
+          "text": "增加#%找到的物品稀有度",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_3032590688",
+          "text": "攻擊附加#至#物理傷害",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_681332047",
+          "text": "增加#%攻擊速度",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_3336890334",
+          "text": "附加#至#閃電傷害",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_1368271171",
+          "text": "每個被擊殺的敵人，獲得#魔力",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_2694482655",
+          "text": "#%的暴擊傷害加成",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_3325883026",
+          "text": "#每秒生命回復",
+          "type": "desecrated"
+        },
+        {
+          "id": "desecrated.stat_3972229254",
+          "text": "#%的護甲值也會套用至混沌傷害",
+          "type": "desecrated"
+        }
+      ]
+    }
+  ]
+}

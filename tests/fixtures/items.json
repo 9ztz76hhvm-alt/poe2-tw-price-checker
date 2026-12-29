@@ -1,0 +1,251 @@
+{
+  "result": [
+    {
+      "id": "accessory",
+      "label": "飾品",
+      "entries": [
+        {
+          "type": "赤紅項鍊"
+        },
+        {
+          "type": "鍛鐵戒指"
+        },
+        {
+          "type": "金光戒指"
+        },
+        {
+          "type": "金光戒指",
+          "text": "貪慾之記 金光戒指",
+          "name": "貪慾之記",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "鍛鐵戒指",
+          "text": "幽暗之語 鍛鐵戒指",
+          "name": "幽暗之語",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "鍛鐵戒指",
+          "text": "冰風軌跡 鍛鐵戒指",
+          "name": "冰風軌跡",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "赤紅項鍊",
+          "text": "奧敦塑像 赤紅項鍊",
+          "name": "奧敦塑像",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "赤紅項鍊",
+          "text": "烈焰之擊 赤紅項鍊",
+          "name": "烈焰之擊",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "金光戒指",
+          "text": "普蘭德斯之印 金光戒指",
+          "name": "普蘭德斯之印",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "鍛鐵戒指",
+          "text": "珍貴苦痛 鍛鐵戒指",
+          "name": "珍貴苦痛",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "鍛鐵戒指",
+          "text": "脈絡針刺 鍛鐵戒指",
+          "name": "脈絡針刺",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "金光戒指",
+          "text": "賭神芬多 金光戒指",
+          "name": "賭神芬多",
+          "flags": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "armour",
+      "label": "護甲",
+      "entries": [
+        {
+          "type": "打蠟外衣"
+        },
+        {
+          "type": "裹腳便鞋"
+        },
+        {
+          "type": "打蠟外衣",
+          "text": "幽暗之衣 打蠟外衣",
+          "name": "幽暗之衣",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "裹腳便鞋",
+          "text": "苦行之履 裹腳便鞋",
+          "name": "苦行之履",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "符煉裹腳便鞋",
+          "text": "苦行之履 符煉裹腳便鞋",
+          "name": "苦行之履",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "符煉裹腳便鞋",
+          "text": "苦行之履 符煉裹腳便鞋 (舊版)",
+          "name": "苦行之履",
+          "disc": "legacy",
+          "flags": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "currency",
+      "label": "通貨",
+      "entries": [
+        {
+          "type": "崇高石"
+        },
+        {
+          "type": "神聖石"
+        },
+        {
+          "type": "混沌石"
+        },
+        {
+          "type": "機會石"
+        }
+      ]
+    },
+    {
+      "id": "flask",
+      "label": "藥劑",
+      "entries": [
+        {
+          "type": "黃玉護符"
+        },
+        {
+          "type": "黃玉護符",
+          "text": "瓦拉庫之吼 黃玉護符",
+          "name": "瓦拉庫之吼",
+          "flags": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "gem",
+      "label": "技能寶石",
+      "entries": [
+        {
+          "type": "先祖戰吼"
+        }
+      ]
+    },
+    {
+      "id": "jewel",
+      "label": "珠寶",
+      "entries": [
+        {
+          "type": "紅寶石"
+        },
+        {
+          "type": "紅寶石",
+          "text": "巨光譜 紅寶石",
+          "name": "巨光譜",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "紅寶石",
+          "text": "人格分裂 紅寶石",
+          "name": "人格分裂",
+          "flags": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "map",
+      "label": "地圖",
+      "entries": [
+        {
+          "type": "換界石（階級 15）"
+        }
+      ]
+    },
+    {
+      "id": "weapon",
+      "label": "武器",
+      "entries": [
+        {
+          "type": "分支長矛"
+        },
+        {
+          "type": "狂熱者之弓"
+        },
+        {
+          "type": "狂熱者之弓",
+          "text": "裂舌 狂熱者之弓",
+          "name": "裂舌",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "符鍛狂熱者之弓",
+          "text": "裂舌 符鍛狂熱者之弓",
+          "name": "裂舌",
+          "flags": {
+            "unique": true
+          }
+        },
+        {
+          "type": "符鍛狂熱者之弓",
+          "text": "裂舌 符鍛狂熱者之弓 (舊版)",
+          "name": "裂舌",
+          "disc": "legacy",
+          "flags": {
+            "unique": true
+          }
+        }
+      ]
+    }
+  ]
+}
