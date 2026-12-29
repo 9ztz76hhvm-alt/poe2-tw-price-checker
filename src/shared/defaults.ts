@@ -2,7 +2,7 @@ import type { AppSettings } from "./types";
 
 export const TRADE_HOST = "https://pathofexile.tw";
 export const USER_AGENT =
-  "Poe2TwPriceCheck/1.0.0 (+https://pathofexile.tw/trade2; unofficial price checker)";
+  "Poe2TwPriceCheck/1.0.1 (+https://pathofexile.tw/trade2; unofficial price checker)";
 
 export const DEFAULT_SETTINGS: AppSettings = {
   league: "瓦爾克拉斯征服者",

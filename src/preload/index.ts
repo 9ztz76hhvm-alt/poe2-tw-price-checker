@@ -12,4 +12,6 @@ contextBridge.exposeInMainWorld("poe2", {
   saveSettings: (settings: unknown) => ipcRenderer.invoke("settings:save", settings),
   refreshData: () => ipcRenderer.invoke("settings:refresh-data"),
   checkText: (text: string) => ipcRenderer.invoke("settings:check-text", text),
+  checkClipboard: () => ipcRenderer.invoke("settings:check-clipboard"),
+  openLog: () => ipcRenderer.invoke("settings:open-log"),
 });

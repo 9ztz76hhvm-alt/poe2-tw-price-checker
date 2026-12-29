@@ -1,0 +1,128 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const root = process.cwd();
+const unpackedDir = join(root, "release", "win-unpacked");
+const timeoutMs = Number(process.env.SMOKE_TIMEOUT_MS || 180000);
+
+function findAppExe(dir) {
+  const names = readdirSync(dir).filter((name) => name.toLowerCase().endsWith(".exe"));
+  const appExe = names.find((name) => !/elevate|uninstall/i.test(name));
+  if (!appExe) throw new Error(`在 ${dir} 找不到應用程式 exe`);
+  return join(dir, appExe);
+}
+
+function assertAdminManifest(exePath) {
+  const data = readFileSync(exePath);
+  const text = data.toString("latin1");
+  if (!text.includes('requestedExecutionLevel level="requireAdministrator"')) {
+    throw new Error(`${exePath} 的資訊清單不是 requireAdministrator`);
+  }
+}
+
+function findKoffiNode(dir) {
+  if (!existsSync(dir)) return "";
+  for (const name of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, name.name);
+    if (name.isDirectory()) {
+      const found = findKoffiNode(path);
+      if (found) return found;
+    } else if (name.name === "koffi.node") {
+      return path;
+    }
+  }
+  return "";
+}
+
+function assertKoffiPresent(unpacked) {
+  const found = findKoffiNode(join(unpacked, "resources"));
+  if (!found || !/koffi-win32-x64/i.test(found)) {
+    throw new Error(`打包結果缺少 Windows x64 版 koffi 原生模組${found ? `（找到 ${found}）` : ""}`);
+  }
+  console.log(`found koffi native module: ${found}`);
+}
+
+function run(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      stdio: "inherit",
+      windowsHide: false,
+      ...options,
+    });
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`${command} 超過 ${timeoutMs}ms 仍未結束`));
+    }, timeoutMs);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      resolve(code ?? 1);
+    });
+  });
+}
+
+async function smokeLaunch(exePath, label) {
+  const work = mkdtempSync(join(tmpdir(), "poe2-smoke-"));
+  const outFile = join(work, "smoke-result.json");
+  const userData = join(work, "user-data");
+  console.log(`launch ${label}: ${exePath}`);
+  const code = await run(
+    exePath,
+    ["--smoke-test", `--smoke-out=${outFile}`, `--user-data-dir=${userData}`],
+    {
+      env: {
+        ...process.env,
+        POE2_SMOKE_TEST: "1",
+        POE2_SMOKE_OUT: outFile,
+      },
+    },
+  );
+  if (!existsSync(outFile)) {
+    throw new Error(`${label} 沒有寫出煙霧測試結果，結束碼 ${code}`);
+  }
+  const report = JSON.parse(readFileSync(outFile, "utf8"));
+  writeFileSync(join(root, "release", `${label}-smoke-result.json`), `${JSON.stringify(report, null, 2)}\n`);
+  console.log(JSON.stringify(report, null, 2));
+  if (code !== 0 || !report.ok) {
+    throw new Error(`${label} 煙霧測試失敗`);
+  }
+  if (!report.started || !report.hotkeyRegistered || !report.overlayCreated || !report.tradeOk) {
+    throw new Error(`${label} 煙霧測試缺少必要成功條件`);
+  }
+  if (process.platform === "win32" && !report.copyPathOk) {
+    throw new Error(`${label} 沒有完成模擬遊戲複製與查價`);
+  }
+}
+
+async function main() {
+  if (process.platform !== "win32") {
+    throw new Error("windows-smoke.mjs 只能在 Windows 上執行");
+  }
+  if (!existsSync(unpackedDir)) {
+    throw new Error("找不到 release/win-unpacked，請先執行 electron-builder --dir");
+  }
+  const exePath = findAppExe(unpackedDir);
+  assertAdminManifest(exePath);
+  assertKoffiPresent(unpackedDir);
+  await smokeLaunch(exePath, "unpacked");
+
+  const portable = readdirSync(join(root, "release")).find((name) => name.endsWith("-portable.exe"));
+  if (portable) {
+    const portablePath = join(root, "release", portable);
+    const portableBytes = readFileSync(portablePath).toString("latin1");
+    if (!portableBytes.includes('requestedExecutionLevel level="requireAdministrator"')) {
+      throw new Error(`${portable} 的資訊清單不是 requireAdministrator`);
+    }
+    await smokeLaunch(portablePath, "portable");
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.stack || error.message : error);
+  process.exit(1);
+});

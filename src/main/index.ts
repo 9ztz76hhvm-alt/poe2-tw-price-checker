@@ -2,20 +2,30 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
   nativeImage,
+  Notification,
   screen,
   shell,
   Tray,
 } from "electron";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { looksLikeItemText } from "../shared/parser";
 import type { AppSettings, PriceCheckResult } from "../shared/types";
+import { titleLooksLikeGame } from "../shared/window-title";
+import { logDirectory, logFilePath, logLine } from "./log";
 import { loadSettings, saveSettings } from "./settings";
+import { runSmokeTest } from "./smoke";
 import { TradeClient } from "./trade-client";
-import { getForegroundWindowTitle, sendCopyChord, titleLooksLikeGame } from "./windows-input";
+import {
+  getForegroundWindowInfo,
+  isCurrentProcessElevated,
+  sendCopyChord,
+} from "./windows-input";
 
 let tray: Tray | null = null;
 let overlay: BrowserWindow | null = null;
@@ -24,8 +34,14 @@ let settings: AppSettings;
 let trade: TradeClient;
 let checking = false;
 let registeredHotkey = "";
+let lastHotkeyError = "";
+let overlayPinned = false;
+let lastOverlayPayload: unknown = null;
+let lastPriceResult: PriceCheckResult | null = null;
+let lastPriceError = "";
 
 const isDevLinux = process.platform !== "win32";
+const smokeMode = process.argv.includes("--smoke-test") || process.env.POE2_SMOKE_TEST === "1";
 
 function assetPath(...parts: string[]): string {
   return join(app.getAppPath(), "assets", ...parts);
@@ -33,6 +49,17 @@ function assetPath(...parts: string[]): string {
 
 function rendererPath(file: string): string {
   return join(__dirname, "..", "renderer", file);
+}
+
+function loadTrayImage(): Electron.NativeImage {
+  try {
+    const image = nativeImage.createFromBuffer(readFileSync(assetPath("tray.png")));
+    if (!image.isEmpty()) return image;
+    logLine("系統匣圖示讀到空白影像");
+  } catch (error) {
+    logLine("系統匣圖示讀取失敗", error instanceof Error ? error.message : String(error));
+  }
+  return nativeImage.createEmpty();
 }
 
 function createOverlay(): BrowserWindow {
@@ -58,7 +85,7 @@ function createOverlay(): BrowserWindow {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadFile(rendererPath("overlay.html"));
   win.on("blur", () => {
-    if (win.isVisible()) hideOverlay();
+    if (!overlayPinned && win.isVisible()) hideOverlay();
   });
   return win;
 }
@@ -66,7 +93,7 @@ function createOverlay(): BrowserWindow {
 function createSettingsWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 580,
-    height: 860,
+    height: 900,
     show: false,
     autoHideMenuBar: true,
     title: "流亡黯道2台服查價 — 設定",
@@ -129,6 +156,7 @@ function placeOverlayNearCursor(): void {
 }
 
 function sendOverlay(payload: unknown): void {
+  lastOverlayPayload = payload;
   if (!overlay) overlay = createOverlay();
   const deliver = () => overlay?.webContents.send("overlay:state", payload);
   if (overlay.webContents.isLoading()) {
@@ -137,16 +165,26 @@ function sendOverlay(payload: unknown): void {
     deliver();
   }
   placeOverlayNearCursor();
-  overlay.showInactive();
+  if (smokeMode) overlay.show();
+  else overlay.showInactive();
   registerEscape();
+  logLine("已顯示查價浮窗", payload && typeof payload === "object" ? (payload as { status?: string }).status : "");
 }
 
-async function readItemFromGame(): Promise<string> {
-  const previous = clipboard.readText();
-  clipboard.writeText("");
-  await sendCopyChord();
+function notify(title: string, body: string): void {
+  try {
+    if (Notification.isSupported()) {
+      new Notification({ title, body }).show();
+    }
+  } catch (error) {
+    logLine("系統通知失敗", error instanceof Error ? error.message : String(error));
+  }
+  tray?.setToolTip(`${title} — ${body}`);
+}
+
+async function waitForItemText(previous: string, timeoutMs: number): Promise<string | null> {
   const started = Date.now();
-  while (Date.now() - started < 900) {
+  while (Date.now() - started < timeoutMs) {
     const current = clipboard.readText();
     if (current && looksLikeItemText(current)) {
       if (previous && previous !== current) {
@@ -158,60 +196,171 @@ async function readItemFromGame(): Promise<string> {
     }
     await delay(40);
   }
+  return null;
+}
+
+async function readItemFromGame(): Promise<string> {
+  const previous = clipboard.readText();
+  clipboard.writeText("");
+  await sendCopyChord(false);
+  let text = await waitForItemText(previous, 1600);
+  if (!text) {
+    logLine("Ctrl+C 沒有讀到物品文字，改試 Ctrl+Alt+C");
+    clipboard.writeText("");
+    await sendCopyChord(true);
+    text = await waitForItemText(previous, 1600);
+  }
+  if (text) {
+    logLine("已讀到物品文字", `${text.split(/\r?\n/, 1)[0] || ""}`);
+    return text;
+  }
   if (previous) clipboard.writeText(previous);
   const fallback = clipboard.readText();
   if (fallback && looksLikeItemText(fallback)) return fallback;
-  throw new Error("沒有讀到物品文字。請把滑鼠移到物品上，並確認遊戲不是獨佔全螢幕。");
+
+  const elevated = isCurrentProcessElevated();
+  const foreground = await getForegroundWindowInfo();
+  if (elevated === false && foreground.elevated === true) {
+    throw new Error(
+      "遊戲正在以系統管理員身分執行，本程式目前不是。Windows 會擋住熱鍵與複製。請關閉本程式後，對執行檔按右鍵，選「以系統管理員身分執行」。",
+    );
+  }
+  throw new Error(
+    "沒有讀到物品文字。請把滑鼠移到物品上，確認遊戲是視窗化或無邊框，並查看文件\\流亡黯道2台服查價\\查價記錄.log。",
+  );
 }
 
-async function runPriceCheck(explicitText?: string): Promise<void> {
-  if (checking) return;
-  checking = true;
-  try {
-    if (!explicitText && settings.requireGameFocus && process.platform === "win32") {
-      const title = await getForegroundWindowTitle();
-      if (!titleLooksLikeGame(title, settings.gameTitleHints)) {
-        return;
-      }
-    }
+async function ensureGameFocus(): Promise<void> {
+  if (!settings.requireGameFocus || process.platform !== "win32") return;
+  const foreground = await getForegroundWindowInfo();
+  logLine("前景視窗", {
+    title: foreground.title,
+    pid: foreground.pid,
+    elevated: foreground.elevated,
+    readable: foreground.readable,
+    error: foreground.error || "",
+  });
+  if (!foreground.readable) {
+    logLine("無法確認前景視窗，仍繼續查價");
+    return;
+  }
+  if (!titleLooksLikeGame(foreground.title, settings.gameTitleHints)) {
+    throw new Error(
+      `目前前景不是遊戲視窗（${foreground.title || "沒有標題"}）。請先點一下《流亡黯道 2》，再按查價熱鍵。`,
+    );
+  }
+  const selfElevated = isCurrentProcessElevated();
+  if (selfElevated === false && foreground.elevated === true) {
+    throw new Error(
+      "遊戲正在以系統管理員身分執行，本程式目前不是。請以系統管理員身分重新開啟本程式，否則遊戲中的熱鍵不會有反應。",
+    );
+  }
+}
 
+async function runPriceCheck(explicitText?: string): Promise<PriceCheckResult | null> {
+  if (checking) {
+    sendOverlay({ status: "error", message: "上一次查價還在進行，請稍候再試。" });
+    return null;
+  }
+  checking = true;
+  lastPriceResult = null;
+  lastPriceError = "";
+  try {
+    logLine(explicitText ? "開始用指定文字查價" : "開始查價");
+    if (!explicitText) await ensureGameFocus();
     sendOverlay({ status: "loading", message: "正在讀取物品並查詢台服市集…" });
     const text = explicitText ?? (await readItemFromGame());
+    if (!looksLikeItemText(text)) {
+      throw new Error("剪貼簿內容不是物品資料。請在遊戲中把滑鼠移到物品上再查價，或先複製物品文字。");
+    }
     const result = await trade.checkClipboardText(text);
+    lastPriceResult = result;
     sendOverlay({ status: "result", result });
+    logLine("查價完成", { total: result.total, league: result.league, name: result.item.displayName || result.item.name });
+    return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    lastPriceError = message;
+    logLine("查價失敗", message);
     sendOverlay({ status: "error", message });
+    return null;
   } finally {
     checking = false;
   }
 }
 
-function registerHotkey(accelerator: string): void {
-  if (registeredHotkey) globalShortcut.unregister(registeredHotkey);
-  const ok = globalShortcut.register(accelerator, () => {
-    void runPriceCheck();
+async function checkClipboardText(): Promise<void> {
+  const text = clipboard.readText();
+  if (!looksLikeItemText(text)) {
+    const message = "剪貼簿裡沒有物品文字。請先在遊戲中對物品按 Ctrl+C，或把物品文字複製起來。";
+    logLine(message);
+    sendOverlay({ status: "error", message });
+    return;
+  }
+  await runPriceCheck(text);
+}
+
+function openLogFile(): void {
+  const file = logFilePath();
+  logLine("開啟記錄檔", file);
+  void shell.openPath(file).then((error) => {
+    if (error) {
+      logLine("無法直接開啟記錄檔，改開資料夾", error);
+      void shell.openPath(logDirectory());
+    }
   });
+}
+
+function registerHotkey(accelerator: string): boolean {
+  if (registeredHotkey) globalShortcut.unregister(registeredHotkey);
+  lastHotkeyError = "";
+  let ok = false;
+  try {
+    ok = globalShortcut.register(accelerator, () => {
+      logLine("收到查價熱鍵", accelerator);
+      void runPriceCheck();
+    });
+  } catch (error) {
+    lastHotkeyError = error instanceof Error ? error.message : String(error);
+    ok = false;
+  }
   registeredHotkey = ok ? accelerator : "";
   if (!ok) {
-    tray?.displayBalloon?.({
-      title: "熱鍵註冊失敗",
-      content: `無法註冊 ${accelerator}，請到設定改成其他組合鍵。`,
-    });
+    lastHotkeyError = lastHotkeyError || `無法註冊 ${prettyHotkey(accelerator)}，可能已被其他程式占用。`;
+    logLine("熱鍵註冊失敗", lastHotkeyError);
+    if (!smokeMode) {
+      notify("熱鍵註冊失敗", lastHotkeyError);
+      dialog.showErrorBox("熱鍵註冊失敗", `${lastHotkeyError}\n請打開設定改成其他組合鍵。`);
+      showSettings();
+    }
+    return false;
   }
+  logLine("熱鍵已註冊", accelerator);
+  return true;
+}
+
+function prettyHotkey(accelerator: string): string {
+  return accelerator.replace("CommandOrControl", "Ctrl").replaceAll("+", "+");
 }
 
 function createTray(): void {
-  const image = nativeImage.createFromPath(assetPath("tray.png"));
+  const image = loadTrayImage();
   tray = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image);
   tray.setToolTip("流亡黯道2台服查價");
   const menu = Menu.buildFromTemplate([
     { label: "開啟設定", click: () => showSettings() },
+    { label: "用剪貼簿文字查價", click: () => void checkClipboardText() },
+    { label: "開啟記錄檔", click: () => openLogFile() },
     {
       label: "重新載入交易資料",
       click: () => {
         void trade.ensureData(true).then(() => {
           tray?.setToolTip("流亡黯道2台服查價 — 資料已更新");
+          logLine("交易資料已重新載入");
+        }).catch((error) => {
+          const message = error instanceof Error ? error.message : String(error);
+          logLine("重新載入交易資料失敗", message);
+          notify("交易資料載入失敗", message);
         });
       },
     },
@@ -236,17 +385,24 @@ function setupIpc(): void {
     }
   });
   ipcMain.handle("settings:get", async () => {
-    await trade.ensureData();
+    try {
+      await trade.ensureData();
+    } catch (error) {
+      logLine("設定頁載入交易資料失敗", error instanceof Error ? error.message : String(error));
+    }
     return {
       settings,
       leagues: trade.getLeagues(),
       version: app.getVersion(),
+      logPath: logFilePath(),
+      hotkeyError: lastHotkeyError,
+      elevated: isCurrentProcessElevated(),
     };
   });
   ipcMain.handle("settings:save", async (_event, next: AppSettings) => {
     settings = saveSettings(next);
-    registerHotkey(settings.hotkey);
-    return { settings, leagues: trade.getLeagues() };
+    const hotkeyOk = registerHotkey(settings.hotkey);
+    return { settings, leagues: trade.getLeagues(), hotkeyOk, hotkeyError: lastHotkeyError };
   });
   ipcMain.handle("settings:refresh-data", async () => {
     await trade.ensureData(true);
@@ -256,24 +412,64 @@ function setupIpc(): void {
     await runPriceCheck(String(text || ""));
     return true;
   });
+  ipcMain.handle("settings:check-clipboard", async () => {
+    await checkClipboardText();
+    return true;
+  });
+  ipcMain.handle("settings:open-log", async () => {
+    openLogFile();
+    return logFilePath();
+  });
 }
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const gotLock = app.requestSingleInstanceLock();
+async function announceStartup(hotkeyOk: boolean): Promise<void> {
+  const hotkey = prettyHotkey(settings.hotkey);
+  const elevated = isCurrentProcessElevated();
+  logLine("啟動完成", {
+    version: app.getVersion(),
+    hotkey: settings.hotkey,
+    hotkeyOk,
+    elevated,
+    logPath: logFilePath(),
+  });
+  if (smokeMode) return;
+  if (hotkeyOk) {
+    notify("流亡黯道2台服查價已在執行", `遊戲中按 ${hotkey} 查價。系統匣圖示可開啟設定與記錄檔。`);
+  }
+  if (process.platform === "win32" && elevated === false) {
+    notify(
+      "本程式目前不是系統管理員",
+      "若遊戲以系統管理員執行，遊戲中的熱鍵會沒有反應。請以系統管理員身分重新開啟本程式。",
+    );
+  }
+}
+
+const gotLock = smokeMode || app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => showSettings());
+  app.on("second-instance", () => {
+    notify("流亡黯道2台服查價已在執行", `遊戲中按 ${prettyHotkey(settings?.hotkey || "CommandOrControl+D")} 查價。`);
+    showSettings();
+  });
   app.whenReady().then(async () => {
+    app.setAppUserModelId("tw.poe2.pricecheck");
     settings = loadSettings();
     trade = new TradeClient(join(app.getPath("userData"), "trade-cache"), () => settings);
+    logLine("程式啟動", { version: app.getVersion(), smokeMode, argv: process.argv.slice(1) });
     setupIpc();
-    createTray();
+    try {
+      createTray();
+    } catch (error) {
+      logLine("系統匣建立失敗", error instanceof Error ? error.message : String(error));
+      showSettings();
+    }
     overlay = createOverlay();
-    registerHotkey(settings.hotkey);
+    const hotkeyOk = registerHotkey(settings.hotkey);
     try {
       await trade.ensureData();
       if (!trade.getLeagues().some((league) => league.id === settings.league)) {
@@ -286,11 +482,34 @@ if (!gotLock) {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      logLine("啟動時載入交易資料失敗", message);
       tray?.setToolTip(`流亡黯道2台服查價 — 資料載入失敗：${message}`);
+      if (!smokeMode) notify("交易資料載入失敗", message);
     }
-    if (isDevLinux) {
+    await announceStartup(hotkeyOk);
+    if (isDevLinux && !smokeMode) {
       showSettings();
     }
+    if (smokeMode) {
+      overlayPinned = true;
+      const code = await runSmokeTest({
+        hotkeyOk,
+        hotkey: settings.hotkey,
+        getOverlay: () => overlay,
+        getLastResult: () => lastPriceResult,
+        getLastError: () => lastPriceError,
+        getLastOverlayPayload: () => lastOverlayPayload,
+        runPriceCheck,
+        checkClipboardText,
+        ensureData: () => trade.ensureData(),
+      });
+      app.exit(code);
+    }
+  }).catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    logLine("啟動失敗", message);
+    dialog.showErrorBox("流亡黯道2台服查價啟動失敗", message);
+    app.exit(1);
   });
 }
 

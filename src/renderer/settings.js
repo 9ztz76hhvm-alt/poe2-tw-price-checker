@@ -21,7 +21,8 @@ window.poe2.getSettingsState().then((state) => {
   fields.statTolerance.value = current.statTolerance;
   fields.requireGameFocus.checked = current.requireGameFocus;
   fields.poesessid.value = current.poesessid || "";
-  statusText.textContent = `版本 ${state.version || ""}`;
+  const elevated = state.elevated === true ? "是" : state.elevated === false ? "否" : "未知";
+  statusText.textContent = `版本 ${state.version || ""} · 系統管理員：${elevated}${state.hotkeyError ? ` · ${state.hotkeyError}` : ""}`;
 });
 
 fields.hotkey.addEventListener("keydown", (event) => {
@@ -45,7 +46,9 @@ document.getElementById("save").addEventListener("click", async () => {
   };
   const saved = await window.poe2.saveSettings(next);
   current = saved.settings;
-  statusText.textContent = "設定已儲存。";
+  statusText.textContent = saved.hotkeyOk === false
+    ? `設定已儲存，但熱鍵註冊失敗：${saved.hotkeyError || "請改用其他組合鍵"}`
+    : "設定已儲存。";
 });
 
 document.getElementById("refresh").addEventListener("click", async () => {
@@ -53,6 +56,17 @@ document.getElementById("refresh").addEventListener("click", async () => {
   const result = await window.poe2.refreshData();
   fillLeagues(result.leagues || [], fields.league.value);
   statusText.textContent = "交易資料已更新。";
+});
+
+document.getElementById("checkClipboard").addEventListener("click", async () => {
+  statusText.textContent = "正在用剪貼簿文字查價…";
+  await window.poe2.checkClipboard();
+  statusText.textContent = "已送出查價，結果會顯示在游標附近的浮窗。";
+});
+
+document.getElementById("openLog").addEventListener("click", async () => {
+  const path = await window.poe2.openLog();
+  statusText.textContent = path ? `已開啟記錄檔：${path}` : "無法開啟記錄檔。";
 });
 
 document.getElementById("checkPaste").addEventListener("click", async () => {

@@ -8,7 +8,8 @@
   </head>
   <body>
     <h1>流亡黯道2台服查價</h1>
-    <p class="lead">程式會留在系統匣。遊戲中把滑鼠移到物品上，按下查價熱鍵即可。</p>
+    <p class="lead">程式會留在系統匣。啟動成功時會跳出通知。遊戲中把滑鼠移到物品上，按下查價熱鍵即可。</p>
+    <p class="hint">若遊戲以系統管理員執行，本程式也必須以系統管理員開啟，否則遊戲中按熱鍵會完全沒反應。記錄檔在「文件\流亡黯道2台服查價\查價記錄.log」。</p>
 
     <label>聯盟
       <select id="league"></select>
@@ -44,6 +45,10 @@
     <div class="row">
       <button id="save" type="button">儲存設定</button>
       <button id="refresh" type="button">重新載入交易資料</button>
+    </div>
+    <div class="row">
+      <button id="checkClipboard" type="button">用剪貼簿文字查價</button>
+      <button id="openLog" type="button">開啟記錄檔</button>
     </div>
     <p id="statusText" class="hint"></p>
 

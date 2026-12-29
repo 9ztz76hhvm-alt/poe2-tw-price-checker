@@ -1,6 +1,6 @@
 {
   "name": "poe2-tw-pricecheck",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Path of Exile 2 Taiwan server price checker overlay",
   "author": "poe2-tw-pricecheck contributors",
   "license": "MIT",
@@ -12,11 +12,16 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "live-check": "npm run build && node scripts/live-check.mjs",
+    "smoke": "npm run build && electron . -- --smoke-test",
+    "smoke:win": "node scripts/windows-smoke.mjs",
     "dist:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",
     "pack": "npm run build && electron-builder --dir"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "koffi": "^3.6.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
@@ -38,11 +43,16 @@
       "assets/**/*",
       "package.json"
     ],
+    "asarUnpack": [
+      "**/node_modules/koffi/**",
+      "**/node_modules/@koromix/**"
+    ],
     "extraMetadata": {
       "main": "dist/main/index.js"
     },
     "win": {
       "icon": "assets/icon.png",
+      "requestedExecutionLevel": "requireAdministrator",
       "target": [
         {
           "target": "nsis",
@@ -56,7 +66,8 @@
       "artifactName": "Poe2TwPriceCheck-${version}-${arch}.${ext}"
     },
     "portable": {
-      "artifactName": "Poe2TwPriceCheck-${version}-portable.exe"
+      "artifactName": "Poe2TwPriceCheck-${version}-portable.exe",
+      "requestExecutionLevel": "admin"
     },
     "nsis": {
       "oneClick": false,
