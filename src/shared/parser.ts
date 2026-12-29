@@ -1,5 +1,5 @@
 import type { Catalog, ModKind, ParsedItem, ParsedMod, Rarity } from "./types";
-import { findBaseSuffix, matchStat } from "./catalog";
+import { equivalentStatIds, findBaseSuffix, matchStat } from "./catalog";
 import {
   extractNumbers,
   isSeparator,
@@ -36,6 +36,8 @@ const RARITY_MAP: Record<string, Rarity> = {
 
 const PROPERTY_LABELS = [
   "品質:",
+  "消耗:",
+  "使用時間:",
   "物理傷害:",
   "元素傷害:",
   "閃電傷害:",
@@ -66,6 +68,9 @@ const PROPERTY_LABELS = [
   "可用的復活數:",
   "怪群大小:",
   "怪物群大小:",
+  "怪物稀有度:",
+  "怪物效能:",
+  "怪物效用:",
   "物品數量:",
   "物品稀有度:",
   "換界石掉落機率:",
@@ -135,6 +140,12 @@ export function parseItemText(raw: string, catalog?: Catalog): ParsedItem {
 
   resolveNames(item, catalog);
   resolveMods(item, catalog);
+  if (item.waystoneTier == null) {
+    const tier = `${item.baseType} ${item.name}`.match(/階級\s*(\d+)/);
+    if (tier && /換界石|引路石/.test(`${item.itemClass} ${item.baseType} ${item.name}`)) {
+      item.waystoneTier = Number(tier[1]);
+    }
+  }
 
   if (!item.displayName) {
     item.displayName = item.name || item.baseType || "未知物品";
@@ -266,6 +277,18 @@ function applyPropertyOrFlag(rawLine: string, item: ParsedItem): void {
   const waystone = readLabeledNumber(line, ["換界石階級:", "地圖階級:"]);
   if (waystone !== undefined) item.waystoneTier = waystone;
 
+  const mapItemRarity = readLabeledNumber(line, ["物品稀有度:"]);
+  if (mapItemRarity !== undefined) item.mapItemRarity = mapItemRarity;
+
+  const mapPackSize = readLabeledNumber(line, ["怪群大小:", "怪物群大小:"]);
+  if (mapPackSize !== undefined) item.mapPackSize = mapPackSize;
+
+  const mapMonsterRarity = readLabeledNumber(line, ["怪物稀有度:"]);
+  if (mapMonsterRarity !== undefined) item.mapMonsterRarity = mapMonsterRarity;
+
+  const mapDropChance = readLabeledNumber(line, ["換界石掉落機率:"]);
+  if (mapDropChance !== undefined) item.mapDropChance = mapDropChance;
+
   const area = readLabeledNumber(line, ["區域等級:", "地區等級:"]);
   if (area !== undefined) item.areaLevel = area;
 
@@ -305,7 +328,7 @@ function parseMods(lines: string[], item: ParsedItem): void {
       applyPropertyOrFlag(line, item);
       continue;
     }
-    if (isPropertyOrFlag(line) && !looksLikeMod(line)) {
+    if (isPropertyOrFlag(line)) {
       applyPropertyOrFlag(line, item);
       continue;
     }
@@ -339,10 +362,6 @@ function kindFromAdvancedHeader(header: string): ModKind {
   if (header.includes("褻瀆")) return "desecrated";
   if (header.includes("傳奇")) return "explicit";
   return "explicit";
-}
-
-function looksLikeMod(line: string): boolean {
-  return /[+\-]?\d/.test(line) || line.startsWith("{");
 }
 
 function resolveNames(item: ParsedItem, catalog?: Catalog): void {
@@ -394,6 +413,8 @@ function resolveMods(item: ParsedItem, catalog?: Catalog): void {
     if (matched) {
       mod.statId = matched.id;
       mod.statText = matched.text;
+      const equivalents = equivalentStatIds(matched, catalog);
+      if (equivalents.length > 1) mod.altStatIds = equivalents;
       mod.unmatched = false;
     }
   }

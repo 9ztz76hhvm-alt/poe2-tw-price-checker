@@ -82,7 +82,17 @@ export function signatureOf(text: string): string {
     .replace(/\s+/g, "")
     .replace(/^[+＋]/, "")
     .replace(/[+-]?\d+(?:\.\d+)?/g, "#")
-    .replace(/＃/g, "#");
+    .replace(/＃/g, "#")
+    .replace(/\+#/g, "#");
+}
+
+export function signatureKeys(text: string): string[] {
+  const base = signatureOf(text);
+  const keys = new Set<string>();
+  if (base) keys.add(base);
+  if (base.startsWith("#") && base.length > 1) keys.add(`${base.slice(1)}#`);
+  if (base.endsWith("#") && !base.startsWith("#") && base.length > 1) keys.add(`#${base.slice(0, -1)}`);
+  return [...keys];
 }
 
 export function readLabeledNumber(line: string, labels: string[]): number | undefined {

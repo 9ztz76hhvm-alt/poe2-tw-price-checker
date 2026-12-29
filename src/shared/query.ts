@@ -52,29 +52,58 @@ export function buildTradeQuery(
     summary.push(`寶石等級 ≥ ${item.gemLevel}`);
   }
 
+  if (item.quality && (item.rarity === "gem" || item.itemClass.includes("寶石"))) {
+    typeFilters.quality = { min: item.quality };
+    summary.push(`品質 ≥ ${item.quality}%`);
+  }
+
+  const waystone = isWaystone(item);
   if (item.waystoneTier) {
     mapFilters.map_tier = { min: item.waystoneTier, max: item.waystoneTier };
     summary.push(`換界石階級 ${item.waystoneTier}`);
   }
+  if (waystone) {
+    addMapMinimum(mapFilters, summary, "map_iir", "物品稀有度", item.mapItemRarity);
+    addMapMinimum(mapFilters, summary, "map_packsize", "怪群大小", item.mapPackSize);
+    addMapMinimum(mapFilters, summary, "map_rare_monsters", "怪物稀有度", item.mapMonsterRarity);
+    addMapMinimum(mapFilters, summary, "map_bonus", "換界石掉落", item.mapDropChance);
+  }
 
   const usedStats: SearchFilterStat[] = [];
+  const andFilters: SearchFilterStat[] = [];
+  const orGroups: Array<{ type: string; value: { min: number }; filters: SearchFilterStat[] }> = [];
   const shouldUseStats =
     settings.includeRareStats &&
     (item.rarity === "rare" || item.rarity === "magic") &&
-    item.identified;
+    item.identified &&
+    !waystone;
 
   if (shouldUseStats) {
     for (const mod of item.mods) {
       if (!mod.statId || mod.kind === "implicit" || mod.kind === "enchant") continue;
-      const filter = statFilter(mod.statId, mod.text, mod.values, settings.statTolerance);
-      usedStats.push(filter);
+      const filter = statFilter(mod.statId, mod.text, mod.statText, mod.values, settings.statTolerance);
+      const ids = mod.altStatIds?.length ? mod.altStatIds : [mod.statId];
+      if (ids.length > 1) {
+        orGroups.push({
+          type: "count",
+          value: { min: 1 },
+          filters: ids.map((id) => ({ ...filter, id })),
+        });
+      } else {
+        andFilters.push(filter);
+      }
     }
-    if (usedStats.length) {
-      summary.push(`詞綴條件 ${usedStats.length} 條（容差 ${Math.round(settings.statTolerance * 100)}%）`);
+    usedStats.push(...andFilters, ...orGroups.flatMap((group) => group.filters));
+    const statCount = andFilters.length + orGroups.length;
+    if (statCount) {
+      summary.push(`詞綴條件 ${statCount} 條（容差 ${Math.round(settings.statTolerance * 100)}%）`);
     }
   }
 
-  (query.stats as Array<{ type: string; filters: SearchFilterStat[] }>)[0].filters = usedStats;
+  (query.stats as Array<{ type: string; filters: SearchFilterStat[] }>)[0].filters = andFilters;
+  if (orGroups.length) {
+    (query.stats as unknown[]).push(...orGroups);
+  }
 
   if (Object.keys(typeFilters).length) {
     filters.type_filters = { filters: typeFilters };
@@ -101,9 +130,9 @@ export function buildTradeQuery(
 
 export function relaxQuery(built: BuiltQuery): BuiltQuery {
   const body = structuredClone(built.body) as {
-    query: { stats: Array<{ filters: SearchFilterStat[] }> };
+    query: { stats: Array<{ type: string; filters: SearchFilterStat[] }> };
   };
-  body.query.stats[0].filters = [];
+  body.query.stats = [{ type: "and", filters: [] }];
   return {
     body: body as unknown as Record<string, unknown>,
     summary: [...built.summary.filter((line) => !line.startsWith("詞綴條件")), "已放寬：改查同基底、不限詞綴"],
@@ -117,14 +146,35 @@ function isEquipment(item: ParsedItem): boolean {
   return !/(通貨|寶石|命運卡|地圖碎片|換界石)/.test(cls) || item.mods.length > 0;
 }
 
+function isWaystone(item: ParsedItem): boolean {
+  return Boolean(item.waystoneTier) || /換界石|引路石/.test(`${item.itemClass} ${item.baseType}`);
+}
+
+function addMapMinimum(
+  mapFilters: Record<string, unknown>,
+  summary: string[],
+  key: string,
+  label: string,
+  value: number | undefined,
+): void {
+  if (value == null || !Number.isFinite(value)) return;
+  mapFilters[key] = { min: value };
+  summary.push(`${label} ≥ ${value}%`);
+}
+
 function statFilter(
   id: string,
   text: string,
+  statText: string | undefined,
   values: number[],
   tolerance: number,
 ): SearchFilterStat {
   if (!values.length) return { id };
-  const lowerIsBetter = /減少|降低|更少/.test(text);
+  const negated = /減少|降低/.test(text) && /增加|提高/.test(statText || "");
+  const reductionBonus = !negated && /減少/.test(statText || "");
+  const lowerIsBetter = negated || (!reductionBonus && /降低|更少/.test(text));
+  const signed = negated ? -Math.abs(values.length >= 2 && /至/.test(text) ? (values[0] + values[1]) / 2 : values[0]) : null;
+  if (signed != null) return ranged(id, signed, true, tolerance);
   if (values.length >= 2 && /至/.test(text)) {
     const avg = (values[0] + values[1]) / 2;
     return ranged(id, avg, lowerIsBetter, tolerance);
@@ -138,12 +188,9 @@ function ranged(
   lowerIsBetter: boolean,
   tolerance: number,
 ): SearchFilterStat {
-  if (lowerIsBetter) {
+  if (lowerIsBetter || value < 0) {
     const max = value >= 0 ? roundNice(value / Math.max(tolerance, 0.1)) : roundNice(value * tolerance);
     return { id, value: { max } };
-  }
-  if (value < 0) {
-    return { id, value: { max: roundNice(value * tolerance) } };
   }
   const min = Math.abs(value) < 2 ? value : roundNice(value * tolerance);
   return { id, value: { min } };

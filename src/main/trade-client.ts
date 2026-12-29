@@ -113,6 +113,9 @@ export class TradeClient {
     if (search.total === 10000) {
       notes.push("交易站回傳的筆數上限為 10000，實際掛單可能更多。");
     }
+    if (item.rarity === "currency" && exchange.length) {
+      notes.push("通貨以交易所報價為準。物品掛單可能是整組標價，不能直接當成單顆價格。");
+    }
 
     return {
       ok: true,

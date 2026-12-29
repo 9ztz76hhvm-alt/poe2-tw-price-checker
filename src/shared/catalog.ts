@@ -1,5 +1,5 @@
 import type { Catalog, ItemEntry, StatEntry } from "./types";
-import { signatureOf } from "./text";
+import { signatureKeys } from "./text";
 
 interface ItemsPayload {
   result: Array<{
@@ -90,15 +90,15 @@ export function buildCatalog(
       const entry: StatEntry = {
         id: raw.id,
         text: raw.text,
-        type: raw.type || group.id,
+        type: normalizeStatType(raw.type || group.id),
       };
       statEntries.push(entry);
       for (const line of raw.text.split("\n")) {
-        const signature = signatureOf(line);
-        if (!signature) continue;
-        const bucket = statsBySignature.get(signature) || [];
-        bucket.push(entry);
-        statsBySignature.set(signature, bucket);
+        for (const signature of signatureKeys(line)) {
+          const bucket = statsBySignature.get(signature) || [];
+          bucket.push(entry);
+          statsBySignature.set(signature, bucket);
+        }
       }
     }
   }
@@ -139,18 +139,50 @@ const KIND_ORDER: Record<string, string[]> = {
   unknown: ["explicit", "implicit", "rune", "crafted", "fractured", "desecrated", "enchant"],
 };
 
-export function matchStat(
-  line: string,
-  kind: string,
-  catalog: Catalog,
-): StatEntry | undefined {
-  const signature = signatureOf(line);
-  const candidates = catalog.statsBySignature.get(signature);
-  if (!candidates || candidates.length === 0) return undefined;
+function normalizeStatType(type: string): string {
+  return type === "augment" ? "rune" : type;
+}
+
+function candidatesFor(line: string, catalog: Catalog): StatEntry[] {
+  const found: StatEntry[] = [];
+  const seen = new Set<string>();
+  for (const signature of signatureKeys(line)) {
+    for (const entry of catalog.statsBySignature.get(signature) || []) {
+      const key = `${entry.type}:${entry.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push(entry);
+    }
+  }
+  return found;
+}
+
+function pickStat(candidates: StatEntry[], kind: string): StatEntry | undefined {
+  if (!candidates.length) return undefined;
   const order = KIND_ORDER[kind] || KIND_ORDER.unknown;
   for (const preferred of order) {
     const hit = candidates.find((entry) => entry.type === preferred);
     if (hit) return hit;
   }
   return candidates[0];
+}
+
+export function matchStat(
+  line: string,
+  kind: string,
+  catalog: Catalog,
+): StatEntry | undefined {
+  const direct = pickStat(candidatesFor(line, catalog), kind);
+  if (direct) return direct;
+  if (!/減少|降低/.test(line)) return undefined;
+  const flipped = line.replace(/減少/g, "增加").replace(/降低/g, "提高");
+  if (flipped === line) return undefined;
+  return pickStat(candidatesFor(flipped, catalog), kind);
+}
+
+export function equivalentStatIds(stat: StatEntry, catalog: Catalog): string[] {
+  const ids = catalog.stats
+    .filter((entry) => entry.type === stat.type && entry.text === stat.text && !entry.id.includes("|"))
+    .map((entry) => entry.id);
+  return [...new Set(ids)];
 }

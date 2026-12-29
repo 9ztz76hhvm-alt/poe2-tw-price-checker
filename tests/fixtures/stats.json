@@ -20,6 +20,16 @@
           "type": "explicit"
         },
         {
+          "id": "explicit.stat_587431675",
+          "text": "增加#%暴擊率",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_2375316951",
+          "text": "增加#%暴擊率",
+          "type": "explicit"
+        },
+        {
           "id": "explicit.stat_1671376347",
           "text": "#%閃電抗性",
           "type": "explicit"
@@ -73,6 +83,47 @@
           "id": "explicit.stat_3972229254",
           "text": "#%的護甲值也會套用至混沌傷害",
           "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_3639275092",
+          "text": "增加#%能力值需求",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_99927264",
+          "text": "減少#%你身上的感電持續時間",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_124131830",
+          "text": "#全部法術技能等級",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_2942704390",
+          "text": "技能上限+#",
+          "type": "explicit"
+        },
+        {
+          "id": "explicit.stat_789117908",
+          "text": "增加#%魔力回復率",
+          "type": "explicit"
+        }
+      ]
+    },
+    {
+      "id": "rune",
+      "label": "增幅",
+      "entries": [
+        {
+          "id": "rune.stat_789117908",
+          "text": "增加#%魔力回復率",
+          "type": "augment"
+        },
+        {
+          "id": "rune.stat_124131830",
+          "text": "#全部法術技能等級",
+          "type": "augment"
         }
       ]
     },

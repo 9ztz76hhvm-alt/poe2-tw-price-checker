@@ -25,6 +25,7 @@ export interface ParsedMod {
   values: number[];
   statId?: string;
   statText?: string;
+  altStatIds?: string[];
   unmatched: boolean;
 }
 
@@ -45,6 +46,10 @@ export interface ParsedItem {
   runeSockets: number;
   requirementsLevel?: number;
   waystoneTier?: number;
+  mapItemRarity?: number;
+  mapPackSize?: number;
+  mapMonsterRarity?: number;
+  mapDropChance?: number;
   areaLevel?: number;
   identified: boolean;
   corrupted: boolean;

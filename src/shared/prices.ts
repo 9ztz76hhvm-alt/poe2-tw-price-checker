@@ -46,7 +46,7 @@ export function groupPrices(listings: PriceListing[]): PriceGroup[] {
   }
   const groups: PriceGroup[] = [];
   for (const [currency, list] of buckets) {
-    const samples = list.map((entry) => entry.amount).sort((a, b) => a - b);
+    const samples = sellerBestAmounts(list);
     groups.push({
       currency,
       currencyName: list[0].currencyName,
@@ -58,6 +58,16 @@ export function groupPrices(listings: PriceListing[]): PriceGroup[] {
   }
   groups.sort((a, b) => b.count - a.count || a.min - b.min);
   return groups;
+}
+
+function sellerBestAmounts(listings: PriceListing[]): number[] {
+  const best = new Map<string, number>();
+  listings.forEach((listing, index) => {
+    const key = listing.account || `anon-${index}`;
+    const current = best.get(key);
+    if (current == null || listing.amount < current) best.set(key, listing.amount);
+  });
+  return [...best.values()].sort((a, b) => a - b);
 }
 
 function median(values: number[]): number {

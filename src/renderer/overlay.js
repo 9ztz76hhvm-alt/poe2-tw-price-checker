@@ -46,16 +46,22 @@ function renderResult(result) {
     `<p class="muted">稀有度 ${escapeHtml(item.rarityText || "")}${item.itemLevel ? ` · 物品等級 ${item.itemLevel}` : ""}${item.corrupted ? " · 已汙染" : ""}</p>`,
   );
 
-  if (result.listings && result.listings.length) {
+  const currencyItem = item.rarity === "currency";
+  if (currencyItem && result.exchange && result.exchange.length) {
+    const best = result.exchange[0];
+    parts.push(
+      `<div class="price-hero"><div>交易所最低<br><strong>${formatAmount(best.ratio)} ${escapeHtml(best.haveName)}</strong></div><div>物品掛單<br><strong>${result.total}</strong></div></div>`,
+    );
+  } else if (result.listings && result.listings.length) {
     const cheapest = result.listings[0];
-    const sameCurrency = result.listings.filter((listing) => listing.currency === cheapest.currency);
-    const median = medianAmount(sameCurrency.map((listing) => listing.amount));
+    const group = (result.groups || []).find((entry) => entry.currency === cheapest.currency);
+    const median = group ? group.median : cheapest.amount;
     parts.push(
       `<div class="price-hero"><div>最低價<br><strong>${formatAmount(cheapest.amount)} ${escapeHtml(cheapest.currencyName)}</strong></div><div>同幣別中位<br><strong>${formatAmount(median)} ${escapeHtml(cheapest.currencyName)}</strong></div><div>掛單<br><strong>${result.total}</strong></div></div>`,
     );
     for (const group of result.groups || []) {
       parts.push(
-        `<p class="muted">${escapeHtml(group.currencyName)}：${group.samples.map(formatAmount).join("、 ")}（此幣別樣本 ${group.count} 筆）</p>`,
+        `<p class="muted">${escapeHtml(group.currencyName)}：${group.samples.map(formatAmount).join("、 ")}（此幣別賣家 ${group.count} 位）</p>`,
       );
     }
   } else if (result.exchange && result.exchange.length) {

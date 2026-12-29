@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { buildCatalog } from "../src/shared/catalog";
 import { parseItemText } from "../src/shared/parser";
 import { buildTradeQuery } from "../src/shared/query";
-import { signatureOf } from "../src/shared/text";
+import { signatureKeys, signatureOf } from "../src/shared/text";
+import { groupPrices } from "../src/shared/prices";
 import { DEFAULT_SETTINGS } from "../src/shared/defaults";
 
 const fixtureDir = join(__dirname, "fixtures");
@@ -82,6 +83,34 @@ describe("繁中物品文字解析", () => {
     expect(item.quality).toBe(10);
   });
 
+  it("寶石說明含消耗與使用時間時仍讀等級，不把需求等級當成寶石等級", () => {
+    const item = parseItemText(
+      `物品種類: 技能寶石
+稀有度: 寶石
+先祖戰吼
+--------
+等級: 18
+品質: +20%
+消耗: 39 魔力
+使用時間: 0.80 秒
+--------
+需求:
+等級: 78
+力量: 137
+`,
+      catalog,
+    );
+    expect(item.gemLevel).toBe(18);
+    expect(item.quality).toBe(20);
+    expect(item.requirementsLevel).toBe(78);
+    expect(item.mods.every((mod) => !mod.text.startsWith("等級:") && !mod.text.startsWith("品質:"))).toBe(true);
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS);
+    const query = built.body.query as { filters?: { misc_filters?: { filters?: { gem_level?: { min?: number } } } } };
+    expect(query.filters?.misc_filters?.filters?.gem_level?.min).toBe(18);
+    const qualityQuery = built.body.query as { filters?: { type_filters?: { filters?: { quality?: { min?: number } } } } };
+    expect(qualityQuery.filters?.type_filters?.filters?.quality?.min).toBe(20);
+  });
+
   it("解析換界石階級與汙染", () => {
     const item = parseItemText(loadText("waystone.txt"), catalog);
     expect(item.baseType).toBe("換界石（階級 15）");
@@ -135,5 +164,158 @@ describe("詞綴簽章與查詢", () => {
       .filters);
     const life = filters.find((filter) => filter.id === "explicit.stat_3299347043");
     expect(life?.value?.min).toBe(36);
+  });
+
+  it("符文詞綴對到 rune 代碼，而不是同名的 explicit", () => {
+    const item = parseItemText(
+      `物品種類: 鞋子
+稀有度: 稀有
+測試 鞋子
+奢華便鞋
+--------
+物品等級: 80
+--------
+增加18%魔力回復率 (rune)
+`,
+      catalog,
+    );
+    expect(item.mods[0]?.statId).toBe("rune.stat_789117908");
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS);
+    const filters = ((built.body.query as { stats: Array<{ filters: Array<{ id: string }> }> }).stats[0].filters);
+    expect(filters.some((filter) => filter.id === "rune.stat_789117908")).toBe(true);
+  });
+
+  it("減少能力值需求對到增加詞綴，並用負值上限", () => {
+    const item = parseItemText(
+      `物品種類: 鞋子
+稀有度: 稀有
+測試 鞋子
+奢華便鞋
+--------
+物品等級: 80
+--------
+減少35%能力值需求
+`,
+      catalog,
+    );
+    expect(item.mods[0]?.statId).toBe("explicit.stat_3639275092");
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS);
+    const filters = ((built.body.query as { stats: Array<{ filters: Array<{ id: string; value?: { max?: number } }> }> }).stats[0]
+      .filters);
+    expect(filters.find((filter) => filter.id === "explicit.stat_3639275092")?.value?.max).toBe(-28);
+  });
+
+  it("同一段中文對到多個交易代碼時，查詢任一代碼都算符合", () => {
+    const item = parseItemText(
+      `物品種類: 弓
+稀有度: 稀有
+測試 弓
+狂熱者之弓
+--------
+物品等級: 70
+--------
+增加15%暴擊率
+`,
+      catalog,
+    );
+    expect(item.mods[0]?.altStatIds).toEqual(["explicit.stat_587431675", "explicit.stat_2375316951"]);
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS);
+    const stats = (built.body.query as { stats: Array<{ type: string; value?: { min?: number }; filters: Array<{ id: string; value?: { min?: number } }> }> }).stats;
+    const group = stats.find((entry) => entry.type === "count");
+    expect(group?.value?.min).toBe(1);
+    expect(group?.filters.map((filter) => filter.id)).toEqual(["explicit.stat_587431675", "explicit.stat_2375316951"]);
+    expect(group?.filters.every((filter) => filter.value?.min === 12)).toBe(true);
+    expect(stats[0]?.filters).toEqual([]);
+  });
+
+  it("減少持續時間這類正向減免用下限，而不是上限", () => {
+    const item = parseItemText(
+      `物品種類: 鞋子
+稀有度: 稀有
+測試 鞋子
+奢華便鞋
+--------
+物品等級: 80
+--------
+減少46%你身上的感電持續時間
+`,
+      catalog,
+    );
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS);
+    const filters = ((built.body.query as { stats: Array<{ filters: Array<{ id: string; value?: { min?: number; max?: number } }> }> }).stats[0]
+      .filters);
+    const shock = filters.find((filter) => filter.id === "explicit.stat_99927264");
+    expect(shock?.value?.min).toBe(36.8);
+    expect(shock?.value?.max).toBeUndefined();
+  });
+
+  it("技能等級寫在後面時仍能對上交易模板", () => {
+    expect(signatureKeys("全部法術技能等級+1")).toContain(signatureOf("#全部法術技能等級"));
+    const item = parseItemText(
+      `物品種類: 法杖
+稀有度: 稀有
+測試 法杖
+單挑法杖
+--------
+物品等級: 80
+--------
+全部法術技能等級+1
+技能上限+1
+`,
+      catalog,
+    );
+    expect(item.mods.map((mod) => mod.statId)).toEqual(["explicit.stat_124131830", "explicit.stat_2942704390"]);
+  });
+
+  it("換界石讀怪物稀有度，並用階級與地圖數值查價", () => {
+    const item = parseItemText(
+      `物品種類: 換界石
+稀有度: 稀有
+褻瀆的秩序
+換界石（階級 15）
+--------
+物品稀有度: +25%
+怪群大小: +21%
+怪物稀有度: +23%
+怪物效能: +29%
+換界石掉落機率: +85%
+物品等級: 82
+--------
+20%更多怪物生命
+--------
+已汙染
+`,
+      catalog,
+    );
+    expect(item.waystoneTier).toBe(15);
+    expect(item.mapItemRarity).toBe(25);
+    expect(item.mapMonsterRarity).toBe(23);
+    expect(item.mapDropChance).toBe(85);
+    expect(item.itemLevel).toBe(82);
+    expect(item.mods.every((mod) => !mod.text.includes("物品稀有度") && !mod.text.includes("怪物效能"))).toBe(true);
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS);
+    const query = built.body.query as {
+      stats: Array<{ filters: unknown[] }>;
+      filters: { map_filters: { filters: Record<string, { min?: number; max?: number }> } };
+    };
+    expect(query.stats[0].filters).toEqual([]);
+    expect(query.filters.map_filters.filters.map_tier).toEqual({ min: 15, max: 15 });
+    expect(query.filters.map_filters.filters.map_iir).toEqual({ min: 25 });
+    expect(query.filters.map_filters.filters.map_rare_monsters).toEqual({ min: 23 });
+    expect(query.filters.map_filters.filters.map_bonus).toEqual({ min: 85 });
+  });
+});
+
+describe("價格摘要", () => {
+  it("同一賣家只保留最低價再算中位", () => {
+    const groups = groupPrices([
+      { amount: 1, currency: "divine", currencyName: "神聖石", account: "a", itemName: "x" },
+      { amount: 1, currency: "divine", currencyName: "神聖石", account: "a", itemName: "x" },
+      { amount: 3, currency: "divine", currencyName: "神聖石", account: "b", itemName: "x" },
+      { amount: 8, currency: "divine", currencyName: "神聖石", account: "c", itemName: "x" },
+    ]);
+    expect(groups[0]?.count).toBe(3);
+    expect(groups[0]?.min).toBe(1);
+    expect(groups[0]?.median).toBe(3);
   });
 });
