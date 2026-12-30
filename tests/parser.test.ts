@@ -164,7 +164,7 @@ describe("詞綴簽章與查詢", () => {
     const filters = ((built.body.query as { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> }).stats[0]
       .filters);
     const life = filters.find((filter) => filter.id === "explicit.stat_3299347043");
-    expect(life?.value?.min).toBe(41);
+    expect(life?.value?.min).toBe(45);
   });
 
   it("符文詞綴對到 rune 代碼，而不是同名的 explicit", () => {
@@ -203,7 +203,7 @@ describe("詞綴簽章與查詢", () => {
     const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS);
     const filters = ((built.body.query as { stats: Array<{ filters: Array<{ id: string; value?: { max?: number } }> }> }).stats[0]
       .filters);
-    expect(filters.find((filter) => filter.id === "explicit.stat_3639275092")?.value?.max).toBe(-32);
+    expect(filters.find((filter) => filter.id === "explicit.stat_3639275092")?.value?.max).toBe(-35);
   });
 
   it("同一段中文對到多個交易代碼時，查詢任一代碼都算符合", () => {
@@ -225,7 +225,7 @@ describe("詞綴簽章與查詢", () => {
     const group = stats.find((entry) => entry.type === "count");
     expect(group?.value?.min).toBe(1);
     expect(group?.filters.map((filter) => filter.id)).toEqual(["explicit.stat_587431675", "explicit.stat_2375316951"]);
-    expect(group?.filters.every((filter) => filter.value?.min === 14)).toBe(true);
+    expect(group?.filters.every((filter) => filter.value?.min === 15)).toBe(true);
     expect(stats[0]?.filters).toEqual([]);
   });
 
@@ -246,7 +246,7 @@ describe("詞綴簽章與查詢", () => {
     const filters = ((built.body.query as { stats: Array<{ filters: Array<{ id: string; value?: { min?: number; max?: number } }> }> }).stats[0]
       .filters);
     const shock = filters.find((filter) => filter.id === "explicit.stat_99927264");
-    expect(shock?.value?.min).toBe(42);
+    expect(shock?.value?.min).toBe(46);
     expect(shock?.value?.max).toBeUndefined();
   });
 

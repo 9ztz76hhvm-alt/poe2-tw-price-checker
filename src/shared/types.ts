@@ -149,6 +149,8 @@ export interface ModFilter {
   min?: number;
   max?: number;
   values: number[];
+  /** 交易站只接受「X 至 Y」的平均值。 */
+  rangeAverage?: boolean;
 }
 
 export interface PseudoFilter {

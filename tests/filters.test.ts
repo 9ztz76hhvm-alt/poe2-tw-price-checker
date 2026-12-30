@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCatalog } from "../src/shared/catalog";
 import { defaultModRange, defaultSearchFilters, resolveSearchMode } from "../src/shared/filters";
+import { sanitizeSettings } from "../src/shared/settings-sanitize";
 import type { ParsedMod } from "../src/shared/types";
 import { parseItemText } from "../src/shared/parser";
 import { buildTradeQuery } from "../src/shared/query";
@@ -51,32 +52,83 @@ describe("各類詞綴解析與預設篩選", () => {
     expect(statIds(buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters)).some((id) => id.startsWith("implicit."))).toBe(true);
   });
 
-  it("整數詞綴預設下限不會低於這件的小整數，大整數則無條件進位", () => {
+  it("預設下限與上限就是這件物品的實際數值", () => {
     const skill = modOf("+2全部法術技能等級", [2]);
     const flat = modOf("+4最大生命", [4]);
     const large = modOf("+45 最大生命", [45]);
     const armour = modOf("增加43%護甲值", [43]);
     const regen = modOf("3.1每秒生命回復", [3.1]);
+    const precise = modOf("3.15每秒生命回復", [3.15]);
     const reduced = modOf("減少35%能力值需求", [35], "增加#%能力值需求");
     const smallReduced = modOf("減少8%能力值需求", [8], "增加#%能力值需求");
-    expect(defaultModRange(skill, 0.9)).toEqual({ min: 2 });
-    expect(defaultModRange(flat, 0.9)).toEqual({ min: 4 });
-    expect(defaultModRange(large, 0.9)).toEqual({ min: 41 });
-    expect(defaultModRange(armour, 0.9)).toEqual({ min: 39 });
-    expect(defaultModRange(regen, 0.9)).toEqual({ min: 2.8 });
-    expect(defaultModRange(reduced, 0.9)).toEqual({ max: -32 });
-    expect(defaultModRange(smallReduced, 0.9)).toEqual({ max: -8 });
-    expect(defaultModRange(skill, 0.5).min).toBe(2);
-    expect(Number.isInteger(defaultModRange(skill, 0.9).min)).toBe(true);
-    expect(Number.isInteger(defaultModRange(armour, 0.9).min)).toBe(true);
+    expect(DEFAULT_SETTINGS.statTolerance).toBe(1);
+    expect(defaultModRange(skill, 1)).toEqual({ min: 2 });
+    expect(defaultModRange(flat, 1)).toEqual({ min: 4 });
+    expect(defaultModRange(large, 1)).toEqual({ min: 45 });
+    expect(defaultModRange(armour, 1)).toEqual({ min: 43 });
+    expect(defaultModRange(regen, 1)).toEqual({ min: 3.1 });
+    expect(defaultModRange(precise, 1)).toEqual({ min: 3.15 });
+    expect(defaultModRange(reduced, 1)).toEqual({ max: -35 });
+    expect(defaultModRange(smallReduced, 1)).toEqual({ max: -8 });
+    expect(defaultModRange(modOf("+48 最大生命", [48]), 1)).toEqual({ min: 48 });
+    expect(defaultModRange(modOf("增加 12% 找到的物品稀有度", [12]), 1)).toEqual({ min: 12 });
+    expect(defaultModRange(modOf("+28% 火焰抗性", [28]), 1)).toEqual({ min: 28 });
   });
 
-  it("隨機詞綴預設啟用並帶接近原值的下限", () => {
+  it("稀有戒指的預設下限就是物品上的數值", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "rare-ring.txt"), "utf8"));
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    const byText = (part: string) => filters.mods.find((mod) => mod.text.includes(part));
+    expect(byText("12%")?.min).toBe(12);
+    expect(byText("最大生命")?.min).toBe(48);
+    expect(byText("火焰抗性")?.min).toBe(28);
+    expect(byText("冰冷抗性")?.min).toBe(25);
+    expect(byText("14%")?.min).toBe(14);
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
+    const mins = ((built.body.query as { stats: Array<{ filters: Array<{ value?: { min?: number } }> }> }).stats[0].filters)
+      .map((filter) => filter.value?.min);
+    expect(mins).toEqual(expect.arrayContaining([12, 48, 28, 25, 14]));
+    expect(mins).not.toContain(11);
+    expect(mins).not.toContain(44);
+    expect(mins).not.toContain(26);
+  });
+
+  it("舊設定的 0.9 會改成用實際數值", () => {
+    expect(sanitizeSettings({ ...DEFAULT_SETTINGS, statTolerance: 0.9 }).statTolerance).toBe(1);
+    expect(sanitizeSettings({ ...DEFAULT_SETTINGS, statTolerance: 0.85 }).statTolerance).toBe(0.85);
+  });
+
+  it("綜合屬性預設關閉，下限仍是實際加總", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "rare-ring.txt"), "utf8"));
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    expect(filters.pseudoMode).toBe(false);
+    expect(filters.pseudos.every((row) => row.enabled === false)).toBe(true);
+    expect(filters.pseudos.find((row) => row.id === "pseudo.pseudo_total_life")?.min).toBe(48);
+    expect(filters.pseudos.find((row) => row.id === "pseudo.pseudo_total_fire_resistance")?.min).toBe(28);
+  });
+
+  it("附加 X 至 Y 用交易站的平均值，並保留原本詞綴文字", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    const lightning = filters.mods.find((mod) => mod.text.includes("附加 2 至 49"));
+    const rune = filters.mods.find((mod) => mod.kind === "rune");
+    expect(lightning?.text).toContain("附加 2 至 49 閃電傷害");
+    expect(lightning?.rangeAverage).toBe(true);
+    expect(lightning?.min).toBe(25.5);
+    expect(rune?.rangeAverage).toBe(true);
+    expect(rune?.min).toBe(21);
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
+    const queryFilters = (built.body.query as { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> }).stats
+      .flatMap((group) => group.filters);
+    expect(queryFilters.find((filter) => filter.id === "explicit.stat_3336890334")?.value?.min).toBe(25.5);
+  });
+
+  it("隨機詞綴預設啟用並帶這件的實際下限", () => {
     const { filters, built } = queryOf(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
     const life = filters.mods.find((mod) => mod.text.includes("最大生命"));
     expect(life?.kind).toBe("explicit");
     expect(life?.enabled).toBe(true);
-    expect(life?.min).toBe(41);
+    expect(life?.min).toBe(45);
     expect(statIds(built)).toContain("explicit.stat_3299347043");
   });
 
@@ -247,7 +299,7 @@ describe("物品條件開關", () => {
     expect(statIds(built)).not.toContain(matched!.statId);
   });
 
-  it("底材模式的整數詞綴下限維持整數，小數詞綴仍四捨五入", () => {
+  it("底材模式的整數與小數詞綴都用這件的實際數值", () => {
     const item = itemFrom(`物品種類: 項鍊
 稀有度: 魔法
 圍城的附魔者之赤紅項鍊
@@ -262,8 +314,8 @@ describe("物品條件開關", () => {
     const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
     expect(filters.searchMode).toBe("base");
     expect(filters.mods.find((mod) => mod.text.includes("技能等級"))?.min).toBe(2);
-    expect(filters.mods.find((mod) => mod.text.includes("護甲"))?.min).toBe(39);
-    expect(filters.mods.find((mod) => mod.text.includes("生命回復"))?.min).toBe(2.8);
+    expect(filters.mods.find((mod) => mod.text.includes("護甲"))?.min).toBe(43);
+    expect(filters.mods.find((mod) => mod.text.includes("生命回復"))?.min).toBe(3.1);
     const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
     const stats = (built.body.query as { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> }).stats;
     const mins = stats.flatMap((group) => group.filters.map((filter) => filter.value?.min));

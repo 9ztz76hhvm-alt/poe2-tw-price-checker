@@ -47,8 +47,8 @@ export function shouldOfferRelax(total: number, usedStatCount: number, alreadyRe
 export function relaxChangeList(modTexts: string[], searchMode: SearchMode = "normal"): string[] {
   const changes =
     searchMode === "base"
-      ? ["不再要求每一條詞綴都接近這件物品", "仍只查同底材的魔法裝，並保留物品等級與未汙染"]
-      : ["不再要求每一條詞綴都接近這件物品", "改查同基底或同一件傳奇，並保留稀有度與其他物品條件"];
+      ? ["不再要求每一條詞綴都符合這件物品的數值", "仍只查同底材的魔法裝，並保留物品等級與未汙染"]
+      : ["不再要求每一條詞綴都符合這件物品的數值", "改查同基底或同一件傳奇，並保留稀有度與其他物品條件"];
   if (modTexts.length) {
     changes.push(`取消的詞綴：${modTexts.join("、")}`);
   }

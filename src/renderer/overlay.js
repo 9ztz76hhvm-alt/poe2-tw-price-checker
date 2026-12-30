@@ -202,17 +202,26 @@ function renderFiltersIfNeeded(item, filters) {
   }
 }
 
+function rangeRuleLabel(mod) {
+  if (!mod || !mod.rangeAverage) return "";
+  if (mod.min != null && mod.min !== "") return `平均 ≥ ${mod.min}（交易站規則）`;
+  if (mod.max != null && mod.max !== "") return `平均 ≤ ${mod.max}（交易站規則）`;
+  return "";
+}
+
 function renderMainFilters(item, filters) {
   if (!filters) return "";
   const parts = ['<h2>詞綴（勾選＝必須有）</h2>'];
   if (filters.mods && filters.mods.length) {
     filters.mods.forEach((mod, index) => {
       const prefix = mod.kind && mod.kind !== "explicit" ? `${mod.kindLabel}：` : "";
+      const rangeLabel = rangeRuleLabel(mod);
+      const minTitle = rangeLabel || "下限";
       parts.push(
         `<div class="mod-row ${mod.unmatched ? "unmatched" : ""}" data-mod-index="${index}" data-mod-enabled="${mod.enabled ? "1" : "0"}">
           <input type="checkbox" data-mod-enabled-input="${index}" ${mod.enabled ? "checked" : ""} ${mod.unmatched ? "disabled" : ""}/>
-          <span class="mod-text">${escapeHtml(prefix + mod.text)}${mod.unmatched ? "（尚未對上）" : ""}</span>
-          <input type="number" data-mod-min="${index}" value="${mod.min ?? ""}" placeholder="下限" title="下限" ${mod.unmatched ? "disabled" : ""}/>
+          <span class="mod-text">${escapeHtml(prefix + mod.text)}${mod.unmatched ? "（尚未對上）" : ""}${rangeLabel ? `<span class="mod-range-note">${escapeHtml(rangeLabel)}</span>` : ""}</span>
+          <input type="number" data-mod-min="${index}" value="${mod.min ?? ""}" placeholder="${rangeLabel ? "平均" : "下限"}" title="${escapeHtml(minTitle)}" ${mod.unmatched ? "disabled" : ""}/>
           <input type="number" data-mod-max="${index}" value="${mod.max ?? ""}" placeholder="上限" title="上限" ${mod.unmatched ? "disabled" : ""}/>
         </div>`,
       );

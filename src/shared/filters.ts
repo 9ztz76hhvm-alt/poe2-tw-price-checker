@@ -104,6 +104,11 @@ function emptyRange(value?: number, enabled = false): RangeFilter {
   return { enabled, min: value };
 }
 
+/** 交易站的「X 至 Y」詞綴只有一個數值欄，比對的是兩次擲骰的平均。 */
+export function isAveragedRangeMod(mod: Pick<ParsedMod, "text" | "values">): boolean {
+  return mod.values.length >= 2 && /至/.test(mod.text);
+}
+
 export function defaultModRange(mod: ParsedMod, tolerance: number): { min?: number; max?: number } {
   if (!mod.values.length) return {};
   const text = mod.text;
@@ -111,16 +116,17 @@ export function defaultModRange(mod: ParsedMod, tolerance: number): { min?: numb
   const negated = /減少|降低/.test(text) && /增加|提高/.test(statText || "");
   const reductionBonus = !negated && /減少/.test(statText || "");
   const lowerIsBetter = negated || (!reductionBonus && /降低|更少/.test(text));
-  const raw =
-    negated
-      ? -Math.abs(mod.values.length >= 2 && /至/.test(text) ? (mod.values[0] + mod.values[1]) / 2 : mod.values[0])
-      : mod.values.length >= 2 && /至/.test(text)
-        ? (mod.values[0] + mod.values[1]) / 2
-        : mod.values[0];
+  const rolled = isAveragedRangeMod(mod) ? (mod.values[0] + mod.values[1]) / 2 : mod.values[0];
+  const raw = negated ? -Math.abs(rolled) : rolled;
+  const exact = !(tolerance < 1);
   if (negated || lowerIsBetter || raw < 0) {
-    return { max: defaultUpperBound(raw, tolerance) };
+    return { max: exact ? exactBound(raw) : defaultUpperBound(raw, tolerance) };
   }
-  return { min: defaultLowerBound(raw, tolerance) };
+  return { min: exact ? exactBound(raw) : defaultLowerBound(raw, tolerance) };
+}
+
+function exactBound(raw: number): number {
+  return isWholeNumber(raw) ? Math.round(raw) : raw;
 }
 
 /** Skill levels, sockets, and other small whole-number rolls. */
@@ -192,6 +198,7 @@ export function defaultSearchFilters(
       min: range.min,
       max: range.max,
       values: [...mod.values],
+      rangeAverage: isAveragedRangeMod(mod),
     };
   });
 
@@ -293,7 +300,7 @@ export function computePseudos(item: ParsedItem, tolerance: number): PseudoFilte
       id,
       label,
       enabled: false,
-      min: defaultLowerBound(value, tolerance),
+      min: tolerance < 1 ? defaultLowerBound(value, tolerance) : exactBound(value),
       value,
     }));
 }

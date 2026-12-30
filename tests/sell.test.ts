@@ -203,7 +203,7 @@ describe("字體與預設顯示", () => {
     expect(DEFAULT_SETTINGS.priceView).toBe("mascot");
     expect(DEFAULT_SETTINGS.mascotSkin).toBe("girl");
     expect(DEFAULT_SETTINGS.showListingDetails).toBe(false);
-    expect(DEFAULT_SETTINGS.statTolerance).toBe(0.9);
+    expect(DEFAULT_SETTINGS.statTolerance).toBe(1);
     expect(DEFAULT_SETTINGS.searchMode).toBe("normal");
     expect(overlaySizeForFont("large").width).toBeGreaterThanOrEqual(1000);
     expect(stepFontSize("large", 1)).toBe("xlarge");

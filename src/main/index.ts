@@ -948,6 +948,16 @@ async function captureScreenshots(dir: string): Promise<number> {
     showSettings();
     await delay(400);
     await captureWindow(settingsWindow, join(dir, "settings-default.png"));
+    await settingsWindow?.webContents.executeJavaScript(`
+      (() => {
+        const details = document.querySelector("details");
+        if (details) details.open = true;
+        document.getElementById("statTolerance")?.scrollIntoView({ block: "center" });
+        return document.getElementById("statTolerance")?.value || "";
+      })()
+    `);
+    await delay(300);
+    await captureWindow(settingsWindow, join(dir, "settings-tolerance.png"));
     await captureWindow(overlay, join(dir, "overlay-font-large.png"));
 
     const previous = settings;
@@ -980,6 +990,42 @@ async function captureScreenshots(dir: string): Promise<number> {
     if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
     await delay(500);
     await captureWindow(overlay, join(dir, "overlay-base-mode.png"));
+
+    const beforeBow = settings;
+    settings = saveSettings({ ...settings, searchMode: "normal" });
+    applySettingsSideEffects(beforeBow);
+    const bow = `物品種類: 弓
+稀有度: 稀有
+精魂 寶記
+狂熱者之弓
+--------
+物理傷害: 31-47
+閃電傷害: 4-89 (augmented)
+暴擊率: 5.00%
+每秒攻擊次數: 1.20
+--------
+需求:
+等級: 39
+敏捷: 90
+--------
+插槽: S S
+--------
+物品等級: 43
+--------
+附加 2 至 40 閃電傷害 (rune)
+--------
+附加 2 至 49 閃電傷害
++14% 的暴擊傷害加成
+每擊中一個敵人，獲得 3 生命
+每個被擊殺的敵人，獲得 11 魔力
++45 最大生命
++32% 火焰抗性
+`;
+    clipboard.writeText(bow);
+    await checkClipboardText();
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
+    await delay(500);
+    await captureWindow(overlay, join(dir, "overlay-range-mods.png"));
     return 0;
   } catch (error) {
     logLine("截圖失敗", error instanceof Error ? error.message : String(error));

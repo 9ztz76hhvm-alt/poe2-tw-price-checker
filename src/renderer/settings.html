@@ -83,10 +83,10 @@
         </select>
       </label>
 
-      <label class="check"><input id="includeRareStats" type="checkbox" /> 查價時要求每一條詞綴都接近這件物品</label>
+      <label class="check"><input id="includeRareStats" type="checkbox" /> 查價時要求每一條詞綴都用這件物品的實際數值</label>
       <label>詞綴容差
         <input id="statTolerance" type="number" min="0.5" max="1" step="0.05" />
-        <span class="hint">0.9 代表小數詞綴用物品數值的 90% 當搜尋下限。技能等級這類小整數仍用這件的數值。</span>
+        <span class="hint">預設 1，每條勾選詞綴的下限就是這件的實際數值；越低越好的詞綴則用上限。低於 1 會放寬搜尋。舊設定裡的 0.9 會改成 1。找不到或太少時，用「放寬條件」。</span>
       </label>
 
       <label class="check"><input id="requireGameFocus" type="checkbox" /> 只有遊戲視窗在前景時才回應熱鍵</label>

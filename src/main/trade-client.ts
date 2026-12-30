@@ -149,7 +149,7 @@ export class TradeClient {
     } else if (activeFilters.searchMode === "base") {
       notes.push("這次只查同底材、同詞綴的魔法裝，物品等級預設不低於這件。");
     } else {
-      notes.push("這次只計算同基底、詞綴也接近的掛單。");
+      notes.push("這次只計算同基底、詞綴數值也符合這件物品的掛單。");
     }
     notes.push("掛單預設依通貨分組，各組內由低到高。換算崇高石僅供對照。");
 

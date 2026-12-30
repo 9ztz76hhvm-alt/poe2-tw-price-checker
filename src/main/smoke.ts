@@ -325,9 +325,10 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     const mascotText = mascot && !mascot.isDestroyed()
       ? String(await mascot.webContents.executeJavaScript("document.getElementById('speech') && (document.getElementById('speech').innerText || document.getElementById('speech').textContent) || ''"))
       : "";
-    const priceText = `${overlayText}\n${mascotText}\n${rareResult?.sell?.speech || ""}\n${rareResult?.sell?.rule || ""}`;
+    const priceText = `${mascotText}\n${rareResult?.sell?.speech || ""}\n${rareResult?.sell?.rule || ""}`;
     report.realPricesOk = Boolean(
       overlayText &&
+        !overlayText.includes("中位") &&
         !priceText.includes("中位") &&
         !priceText.includes("平均") &&
         (!(rareResult?.groups || []).some((group) => group.count > 1) || overlayText.includes("第二低")),
@@ -335,15 +336,21 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     if (!report.realPricesOk) {
       report.errors.push("浮窗或小價仍顯示中位／平均，或沒有列出真實的第二低掛單價");
     }
+    const ringMins = Object.fromEntries((rareResult?.filters.mods || []).map((mod) => [mod.text, mod.min]));
     report.strictModsOk = Boolean(
       rareResult?.filters.mods.some((mod) => mod.kind === "implicit" && mod.enabled) &&
         rareResult.filters.corrupted === "false" &&
         rareResult.filters.quality.enabled === false &&
         rareResult.filters.runeSockets.enabled === true &&
-        rareResult.relaxed === false,
+        rareResult.relaxed === false &&
+        ringMins["增加 12% 找到的物品稀有度"] === 12 &&
+        ringMins["+48 最大生命"] === 48 &&
+        ringMins["+28% 火焰抗性"] === 28 &&
+        ringMins["+25% 冰冷抗性"] === 25 &&
+        ringMins["增加 14% 找到的物品稀有度"] === 14,
     );
     if (!report.strictModsOk) {
-      report.errors.push("稀有戒指沒有用相同詞綴、汙染與插槽的預設條件");
+      report.errors.push("稀有戒指沒有用相同詞綴、汙染與插槽的預設條件，或下限不是這件的實際數值");
     }
     if (!rareResult?.ok || !enabled) {
       report.errors.push(ctx.getLastError() || "稀有戒指查價沒有可切換的詞綴");

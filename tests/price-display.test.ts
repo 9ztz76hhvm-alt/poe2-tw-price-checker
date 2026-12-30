@@ -200,6 +200,29 @@ describe("畫面只顯示真實掛單價", () => {
     assertNoMedianWords(document.body.innerHTML);
   });
 
+  it("附加範圍詞綴會保留原文，並標示交易站用的平均值", async () => {
+    const result = sampleResult();
+    result.filters.mods = [
+      {
+        key: "explicit-0",
+        text: "附加 2 至 49 閃電傷害",
+        kind: "explicit",
+        kindLabel: "隨機",
+        statId: "explicit.stat_3336890334",
+        unmatched: false,
+        enabled: true,
+        min: 25.5,
+        values: [2, 49],
+        rangeAverage: true,
+      },
+    ];
+    const text = await loadOverlay(result);
+    expect(text).toContain("附加 2 至 49 閃電傷害");
+    expect(text).toContain("平均 ≥ 25.5（交易站規則）");
+    expect(text).not.toContain("中位");
+    expect(result.sell.speech).not.toContain("平均");
+  });
+
   it("小價對話框實際渲染後沒有中位或平均", async () => {
     const result = sampleResult();
     const html = sellSpeechHtml(result.sell);

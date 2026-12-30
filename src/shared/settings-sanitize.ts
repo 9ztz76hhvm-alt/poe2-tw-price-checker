@@ -29,7 +29,7 @@ export function sanitizeSettings(input: AppSettings): AppSettings {
       ? input.status
       : DEFAULT_SETTINGS.status,
     includeRareStats: Boolean(input.includeRareStats),
-    statTolerance: Number.isFinite(tolerance) ? Math.min(1, Math.max(0.5, tolerance)) : DEFAULT_SETTINGS.statTolerance,
+    statTolerance: migratedStatTolerance(tolerance),
     requireGameFocus: Boolean(input.requireGameFocus),
     gameTitleHints:
       Array.isArray(input.gameTitleHints) && input.gameTitleHints.length
@@ -49,4 +49,12 @@ export function sanitizeSettings(input: AppSettings): AppSettings {
     mascotSize: normalizeMascotSize(input.mascotSize),
     mascotPosition: normalizeMascotPosition(input.mascotPosition),
   };
+}
+
+/** 舊預設 0.9 會把詞綴下限打成約值。已存的 0.9 改回 1，也就是用這件的實際數值。 */
+function migratedStatTolerance(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_SETTINGS.statTolerance;
+  const clamped = Math.min(1, Math.max(0.5, value));
+  if (Math.abs(clamped - 0.9) < 1e-9) return 1;
+  return clamped;
 }

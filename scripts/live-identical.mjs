@@ -217,7 +217,12 @@ async function checkText(name, text) {
   const row = {
     name,
     item: item.displayName || item.name,
-    enabledMods: filters.mods.filter((mod) => mod.enabled).map((mod) => mod.text),
+    enabledMods: filters.mods.filter((mod) => mod.enabled).map((mod) => ({
+      text: mod.text,
+      min: mod.min ?? null,
+      max: mod.max ?? null,
+      rangeAverage: Boolean(mod.rangeAverage),
+    })),
     usedStatCount: app.usedStatCount,
     relaxed: app.relaxed,
     appTotal: app.total,
