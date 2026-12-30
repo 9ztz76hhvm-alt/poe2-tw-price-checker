@@ -89,6 +89,7 @@ interface SmokeReport {
   filterToggleOk: boolean;
   groupedSortOk: boolean;
   headlineConvertedOk: boolean;
+  realPricesOk: boolean;
   baseModeOk: boolean;
   tradeHotkeyRegistered: boolean;
   tradeHotkey: string;
@@ -222,6 +223,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     filterToggleOk: false,
     groupedSortOk: false,
     headlineConvertedOk: false,
+    realPricesOk: false,
     baseModeOk: false,
     tradeHotkeyRegistered: ctx.tradeHotkeyRegistered,
     tradeHotkey: ctx.getTradeHotkey(),
@@ -314,6 +316,24 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       report.errors.push(
         `標題最低價沒有用換算後最便宜的掛單：${rareResult?.sell?.lowestText || "無"}，實際最便宜是 ${cheapest ? `${cheapest.amount} ${cheapest.currencyName}` : "無"}`,
       );
+    }
+    const overlay = ctx.getOverlay();
+    const mascot = ctx.getMascot();
+    const overlayText = overlay && !overlay.isDestroyed()
+      ? String(await overlay.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+      : "";
+    const mascotText = mascot && !mascot.isDestroyed()
+      ? String(await mascot.webContents.executeJavaScript("document.getElementById('speech') && (document.getElementById('speech').innerText || document.getElementById('speech').textContent) || ''"))
+      : "";
+    const priceText = `${overlayText}\n${mascotText}\n${rareResult?.sell?.speech || ""}\n${rareResult?.sell?.rule || ""}`;
+    report.realPricesOk = Boolean(
+      overlayText &&
+        !priceText.includes("中位") &&
+        !priceText.includes("平均") &&
+        (!(rareResult?.groups || []).some((group) => group.count > 1) || overlayText.includes("第二低")),
+    );
+    if (!report.realPricesOk) {
+      report.errors.push("浮窗或小價仍顯示中位／平均，或沒有列出真實的第二低掛單價");
     }
     report.strictModsOk = Boolean(
       rareResult?.filters.mods.some((mod) => mod.kind === "implicit" && mod.enabled) &&
@@ -494,6 +514,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.noSilentRelaxOk &&
     report.groupedSortOk &&
     report.headlineConvertedOk &&
+    report.realPricesOk &&
     report.baseModeOk &&
     report.tradeHotkeyRegistered &&
     report.tradeOpenOk &&

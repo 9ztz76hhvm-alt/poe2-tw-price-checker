@@ -203,7 +203,7 @@ export interface PriceGroup {
   currencyName: string;
   count: number;
   min: number;
-  median: number;
+  secondMin: number | null;
   samples: number[];
   listings: PriceListing[];
 }
@@ -266,6 +266,7 @@ export interface SellSummary {
   lowestAmount: number | null;
   lowestText: string;
   lowestEquivalentText: string;
+  secondLowestText: string;
   otherLows: SellPriceLine[];
   suggestedAmount: number | null;
   suggestedText: string;

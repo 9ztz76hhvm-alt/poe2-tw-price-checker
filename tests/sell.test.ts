@@ -43,7 +43,7 @@ function group(currency: string, amounts: number[]): PriceGroup {
     currencyName: RATES[currency]?.name || currency,
     count: listings.length,
     min: sorted[0],
-    median: sorted[Math.floor(sorted.length / 2)],
+    secondMin: sorted.length > 1 ? sorted[1] : null,
     samples: sorted.slice(0, 5),
     listings,
   };

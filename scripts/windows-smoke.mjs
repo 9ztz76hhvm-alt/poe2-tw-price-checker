@@ -100,6 +100,9 @@ async function smokeLaunch(exePath, label) {
   if (!report.layoutStableOk || !report.windowStableOk || !report.mascotShowingResult || !report.strictModsOk || !report.noSilentRelaxOk) {
     throw new Error(`${label} 煙霧測試沒有通過小價顯示、相同詞綴或版面穩定檢查`);
   }
+  if (!report.realPricesOk || !report.headlineConvertedOk || !report.baseModeOk) {
+    throw new Error(`${label} 煙霧測試沒有通過真實掛單價、跨通貨最低價或底材模式檢查`);
+  }
   if (process.platform === "win32" && report.elevated === true && !report.sandboxDisabledForElevation) {
     throw new Error(`${label} 以系統管理員執行時沒有關閉 Chromium 沙箱`);
   }

@@ -137,6 +137,9 @@ function renderHeadline(result, searching) {
     if (sell.lowestEquivalentText) {
       parts.push(`<div class="equiv">${escapeHtml(sell.lowestEquivalentText)}</div>`);
     }
+    if (sell.secondLowestText) {
+      parts.push(`<div class="other-lows">第二低 ${escapeHtml(sell.secondLowestText)}</div>`);
+    }
     if (sell.otherLows && sell.otherLows.length) {
       parts.push(`<div class="other-lows">其他通貨最低：${sell.otherLows.map((row) => escapeHtml(row.text)).join(" · ")}</div>`);
     }
@@ -271,12 +274,20 @@ function renderListings(result, sort) {
     return `<div class="skeleton">目前沒有符合的標價掛單。總筆數 ${result.total || 0}。</div>`;
   }
   return result.groups
-    .map(
-      (group) => `<section class="group" data-currency="${escapeHtml(group.currency)}">
-        <p class="group-summary">${escapeHtml(group.currencyName)} <span class="rest">最低 ${formatAmount(group.min)} · 中位 ${formatAmount(group.median)} · ${group.count} 位賣家</span></p>
+    .map((group) => {
+      const summary = [`最低 ${formatAmount(group.min)}`];
+      if (group.secondMin != null) summary.push(`第二低 ${formatAmount(group.secondMin)}`);
+      summary.push(`${group.count} 位賣家`);
+      const chips = (group.samples || [])
+        .slice(0, 5)
+        .map((amount) => `<span class="price-chip">${formatAmount(amount)} ${escapeHtml(group.currencyName)}</span>`)
+        .join("");
+      return `<section class="group" data-currency="${escapeHtml(group.currency)}">
+        <p class="group-summary">${escapeHtml(group.currencyName)} <span class="rest">${summary.join(" · ")}</span></p>
+        ${chips ? `<p class="price-chips">${chips}</p>` : ""}
         ${listingRows(group.listings || [], details)}
-      </section>`,
-    )
+      </section>`;
+    })
     .join("");
 }
 

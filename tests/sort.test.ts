@@ -31,7 +31,8 @@ describe("掛單排序", () => {
     const chaos = arranged.groups.find((group) => group.currency === "chaos")!;
     expect(chaos.listings.map((listing) => listing.amount)).toEqual([10, 15]);
     expect(chaos.min).toBe(10);
-    expect(chaos.median).toBe(12.5);
+    expect(chaos.secondMin).toBe(15);
+    expect(chaos.samples).toEqual([10, 15]);
     expect(chaos.count).toBe(2);
     expect(chaos.listings[0].convertedAmount).toBe(200);
   });

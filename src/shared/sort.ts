@@ -79,7 +79,7 @@ function buildGroups(listings: PriceListing[], sort: SortPreference, panel?: Cur
       currencyName: list[0].currencyName,
       count: sorted.length,
       min: amounts[0] ?? 0,
-      median: median(amounts),
+      secondMin: amounts.length > 1 ? amounts[1] : null,
       samples: amounts.slice(0, 5),
       listings: sorted,
     });
@@ -137,13 +137,6 @@ function ageValue(indexed?: string): number | undefined {
   if (!indexed) return undefined;
   const stamp = Date.parse(indexed);
   return Number.isFinite(stamp) ? stamp : undefined;
-}
-
-function median(values: number[]): number {
-  if (!values.length) return 0;
-  const mid = Math.floor(values.length / 2);
-  if (values.length % 2 === 1) return values[mid];
-  return Math.round(((values[mid - 1] + values[mid]) / 2) * 100) / 100;
 }
 
 function roundMoney(value: number): number {

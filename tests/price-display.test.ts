@@ -1,0 +1,213 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { groupSummaryText, renderGroupSummaryHtml, sellSpeechHtml } from "../src/shared/price-display";
+import { buildSellSummary } from "../src/shared/sell";
+import { groupAndSortListings } from "../src/shared/sort";
+import type { CurrencyPanel, PriceCheckResult, PriceListing } from "../src/shared/types";
+
+const rendererDir = join(__dirname, "../src/renderer");
+
+const panel: CurrencyPanel = {
+  league: "瓦爾克拉斯征服者",
+  fetchedAt: "",
+  unit: "exalted",
+  unitName: "崇高石",
+  source: "trade2-exchange",
+  sourceNote: "",
+  rates: [
+    { id: "exalted", name: "崇高石", exaltedPerUnit: 1 },
+    { id: "chaos", name: "混沌石", exaltedPerUnit: 50 },
+    { id: "divine", name: "神聖石", exaltedPerUnit: 820 },
+  ],
+};
+
+function listing(amount: number, currency: string, account: string): PriceListing {
+  const names: Record<string, string> = { chaos: "混沌石", divine: "神聖石" };
+  const rates: Record<string, number> = { chaos: 50, divine: 820 };
+  return {
+    amount,
+    currency,
+    currencyName: names[currency] || currency,
+    account,
+    itemName: "金光戒指",
+    itemLevel: 80,
+    convertedAmount: amount * (rates[currency] || 1),
+  };
+}
+
+function sampleResult(): PriceCheckResult {
+  const listings = [
+    listing(10, "chaos", "a"),
+    listing(15, "chaos", "b"),
+    listing(30, "chaos", "c"),
+    listing(4, "divine", "d"),
+    listing(5, "divine", "e"),
+  ];
+  const arranged = groupAndSortListings(listings, { view: "grouped", key: "price", dir: "asc" }, panel);
+  const sell = buildSellSummary({
+    total: listings.length,
+    listings: arranged.listings,
+    groups: arranged.groups,
+    exchange: [],
+    itemIsCurrency: false,
+    relaxed: false,
+    usedStatCount: 4,
+    panel,
+  });
+  return {
+    ok: true,
+    item: {
+      raw: "",
+      itemClass: "戒指",
+      rarity: "rare",
+      rarityText: "稀有",
+      name: "龍災 螺旋",
+      baseType: "金光戒指",
+      displayName: "龍災 螺旋",
+      identified: true,
+      corrupted: false,
+      mirrored: false,
+      sanctified: false,
+      fractured: false,
+      sockets: "",
+      runeSockets: 0,
+      mods: [],
+      warnings: [],
+    },
+    league: "瓦爾克拉斯征服者",
+    total: listings.length,
+    listings: arranged.listings,
+    groups: arranged.groups,
+    exchange: [],
+    querySummary: [],
+    relaxChanges: [],
+    unmatchedMods: [],
+    sort: { view: "grouped", key: "price", dir: "asc" },
+    filters: {
+      status: "securable",
+      indexed: "",
+      collapse: false,
+      baseMode: "base",
+      searchMode: "normal",
+      rarityEnabled: true,
+      itemLevel: { enabled: false },
+      quality: { enabled: false },
+      runeSockets: { enabled: true, min: 0, max: 0 },
+      corrupted: "false",
+      gemLevel: { enabled: false },
+      gemQuality: { enabled: false },
+      waystoneTier: { enabled: false },
+      mapItemRarity: { enabled: false },
+      mapPackSize: { enabled: false },
+      mapMonsterRarity: { enabled: false },
+      mapDropChance: { enabled: false },
+      mapMagicMonsters: { enabled: false },
+      pseudoMode: false,
+      mods: [],
+      pseudos: [],
+    },
+    usedStatCount: 4,
+    relaxed: false,
+    sell,
+    notes: [],
+    tradeUrl: "https://pathofexile.tw/trade2/search/poe2/test",
+  };
+}
+
+function assertNoMedianWords(text: string) {
+  expect(text).not.toContain("中位");
+  expect(text).not.toContain("平均");
+}
+
+async function loadOverlay(result: PriceCheckResult) {
+  document.documentElement.innerHTML = readFileSync(join(rendererDir, "overlay.html"), "utf8").replace(/<link[^>]*>/g, "");
+  let overlayHandler: ((payload: unknown) => void) | undefined;
+  (window as unknown as { poe2: Record<string, unknown> }).poe2 = {
+    getUiSettings: async () => ({ fontSize: "large", showListingDetails: false }),
+    onUiSettings: () => undefined,
+    onOverlayState: (handler: (payload: unknown) => void) => {
+      overlayHandler = handler;
+    },
+    closeOverlay: () => undefined,
+    openCurrencyPanel: () => undefined,
+    openTrade: () => undefined,
+    setListingDetails: async () => undefined,
+    setSearchMode: async () => result,
+    copyText: async () => undefined,
+    relaxSearch: async () => result,
+  };
+  window.eval(readFileSync(join(rendererDir, "font.js"), "utf8"));
+  window.eval(readFileSync(join(rendererDir, "overlay.js"), "utf8"));
+  overlayHandler?.({ status: "result", result, searching: false });
+  return document.body.innerText || document.body.textContent || "";
+}
+
+async function loadMascot(html: string, text: string) {
+  document.documentElement.innerHTML = readFileSync(join(rendererDir, "mascot.html"), "utf8").replace(/<link[^>]*>/g, "");
+  let mascotHandler: ((payload: unknown) => void) | undefined;
+  (window as unknown as { poe2: Record<string, unknown> }).poe2 = {
+    getUiSettings: async () => ({ fontSize: "large", mascotSkin: "girl", mascotAutoHideSec: 0 }),
+    onUiSettings: () => undefined,
+    onMascotState: (handler: (payload: unknown) => void) => {
+      mascotHandler = handler;
+    },
+    copyText: async () => undefined,
+    setSearchMode: () => undefined,
+    relaxSearch: () => undefined,
+    installUpdate: () => undefined,
+    openUpdateDownload: () => undefined,
+    openFullOverlay: () => undefined,
+    hideMascot: () => undefined,
+    setMascotInteractive: () => undefined,
+    mascotHover: () => undefined,
+  };
+  window.eval(readFileSync(join(rendererDir, "font.js"), "utf8"));
+  window.eval(readFileSync(join(rendererDir, "mascot.js"), "utf8"));
+  mascotHandler?.({ mood: "happy", html, text, searchMode: "normal" });
+  return document.getElementById("speech")?.textContent || "";
+}
+
+describe("畫面只顯示真實掛單價", () => {
+  it("分組摘要用最低與第二低，不含中位或平均", () => {
+    const result = sampleResult();
+    const chaos = result.groups.find((group) => group.currency === "chaos")!;
+    expect(groupSummaryText(chaos)).toBe("最低 10 · 第二低 15 · 3 位賣家");
+    const html = renderGroupSummaryHtml(chaos);
+    expect(html).toContain("最低 10");
+    expect(html).toContain("第二低 15");
+    expect(html).toContain("10 混沌石");
+    expect(html).toContain("15 混沌石");
+    expect(html).toContain("30 混沌石");
+    assertNoMedianWords(html);
+    expect(result.sell.lowestText).toBe("10 混沌石");
+    expect(result.sell.secondLowestText).toBe("15 混沌石");
+    expect(result.sell.suggestedText).toBe("9 混沌石");
+    assertNoMedianWords(result.sell.rule);
+    assertNoMedianWords(result.sell.speech);
+  });
+
+  it("浮窗實際渲染後沒有中位或平均", async () => {
+    const text = await loadOverlay(sampleResult());
+    expect(text).toContain("最低 10");
+    expect(text).toContain("第二低 15");
+    expect(text).toContain("3 位賣家");
+    expect(text).toContain("市場最低價");
+    assertNoMedianWords(text);
+    assertNoMedianWords(document.body.innerHTML);
+  });
+
+  it("小價對話框實際渲染後沒有中位或平均", async () => {
+    const result = sampleResult();
+    const html = sellSpeechHtml(result.sell);
+    const text = await loadMascot(html, result.sell.speech);
+    expect(text).toContain("最低賣 10 混沌石");
+    expect(text).toContain("第二低 15 混沌石");
+    expect(text).toContain("建議掛 9 混沌石");
+    assertNoMedianWords(text);
+    assertNoMedianWords(html);
+  });
+});

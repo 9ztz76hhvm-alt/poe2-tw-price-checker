@@ -73,7 +73,9 @@ export function buildSellSummary(input: {
   const offerRelax = shouldOfferRelax(comparableCount, input.usedStatCount, input.relaxed);
 
   if (input.itemIsCurrency && input.exchange.length) {
-    const best = [...input.exchange].sort((a, b) => a.ratio - b.ratio)[0];
+    const rankedQuotes = [...input.exchange].sort((a, b) => a.ratio - b.ratio);
+    const best = rankedQuotes[0];
+    const secondQuote = rankedQuotes[1];
     const suggested = undercutPrice(best.ratio);
     const lowestText = priceText(best.ratio, best.haveName);
     const suggestedText = priceText(suggested, best.haveName);
@@ -88,6 +90,7 @@ export function buildSellSummary(input: {
       headlineCurrencyName: best.haveName,
       lowestAmount: best.ratio,
       lowestText,
+      secondLowestText: secondQuote ? priceText(secondQuote.ratio, secondQuote.haveName) : "",
       otherLows: input.exchange
         .filter((quote) => quote.have !== best.have)
         .slice(0, 3)
@@ -118,6 +121,7 @@ export function buildSellSummary(input: {
       headlineCurrencyName: "",
       lowestAmount: null,
       lowestText: "",
+      secondLowestText: "",
       otherLows: [],
       suggestedAmount: null,
       suggestedText: "",
@@ -128,6 +132,7 @@ export function buildSellSummary(input: {
   }
 
   const cheapest = ranked[0];
+  const second = ranked[1];
   const outliers = dropCheapOutliers(ranked.map((row) => row.value));
   const real = ranked[outliers.ignored] ?? cheapest;
   const suggested = undercutPrice(real.listing.amount);
@@ -156,6 +161,7 @@ export function buildSellSummary(input: {
     lowestAmount: cheapest.listing.amount,
     lowestText: priceText(cheapest.listing.amount, cheapest.listing.currencyName),
     lowestEquivalentText,
+    secondLowestText: second ? priceText(second.listing.amount, second.listing.currencyName) : "",
     otherLows,
     suggestedAmount: suggested,
     suggestedText: priceText(suggested, real.listing.currencyName),
@@ -246,12 +252,13 @@ function equivalentInCommon(
 }
 
 function finishSummary(
-  partial: Omit<SellSummary, "rule" | "speech" | "lowestEquivalentText" | "suggestedEquivalentText"> &
-    Partial<Pick<SellSummary, "lowestEquivalentText" | "suggestedEquivalentText">>,
+  partial: Omit<SellSummary, "rule" | "speech" | "lowestEquivalentText" | "suggestedEquivalentText" | "secondLowestText"> &
+    Partial<Pick<SellSummary, "lowestEquivalentText" | "suggestedEquivalentText" | "secondLowestText">>,
 ): SellSummary {
   const summary = {
     lowestEquivalentText: "",
     suggestedEquivalentText: "",
+    secondLowestText: "",
     ...partial,
     rule: SELL_RULE,
   };

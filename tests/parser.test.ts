@@ -308,7 +308,7 @@ describe("詞綴簽章與查詢", () => {
 });
 
 describe("價格摘要", () => {
-  it("同一賣家只保留最低價再算中位", () => {
+  it("同一賣家只保留最低價，並留下第二低的真實掛單價", () => {
     const groups = groupPrices([
       { amount: 1, currency: "divine", currencyName: "神聖石", account: "a", itemName: "x" },
       { amount: 1, currency: "divine", currencyName: "神聖石", account: "a", itemName: "x" },
@@ -317,7 +317,8 @@ describe("價格摘要", () => {
     ]);
     expect(groups[0]?.count).toBe(3);
     expect(groups[0]?.min).toBe(1);
-    expect(groups[0]?.median).toBe(3);
+    expect(groups[0]?.secondMin).toBe(3);
+    expect(groups[0]?.samples).toEqual([1, 3, 8]);
     expect(groups[0]?.listings.map((listing) => listing.amount)).toEqual([1, 3, 8]);
   });
 });
