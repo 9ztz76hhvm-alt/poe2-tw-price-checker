@@ -32,7 +32,7 @@ interface CacheBundle {
 export class TradeClient {
   private catalog: Catalog | null = null;
   private leagues: TradeLeague[] = [];
-  private currencyCache: { league: string; fetchedAt: number; panel: CurrencyPanel } | null = null;
+  private currencyCache: { league: string; fetchedAt: number; panel: CurrencyPanel; fetchedIds: Set<string> } | null = null;
   private readonly searchLimit = new RateLimiter();
   private readonly fetchLimit = new RateLimiter();
   private readonly exchangeLimit = new RateLimiter();
@@ -182,7 +182,7 @@ export class TradeClient {
       this.currencyCache &&
       this.currencyCache.league === resolved &&
       Date.now() - this.currencyCache.fetchedAt < maxAgeMs &&
-      wanted.every((id) => this.currencyCache?.panel.rates.some((rate) => rate.id === id && !rate.missing) || this.currencyCache?.panel.rates.some((rate) => rate.id === id))
+      wanted.every((id) => this.currencyCache?.fetchedIds.has(id))
     ) {
       return this.currencyCache.panel;
     }
@@ -209,7 +209,9 @@ export class TradeClient {
       }
     }
     const panel = buildCurrencyPanel(resolved, catalog, quotesByWant);
-    this.currencyCache = { league: resolved, fetchedAt: Date.now(), panel };
+    const fetchedIds = new Set(!force && previous ? this.currencyCache?.fetchedIds : []);
+    for (const id of wanted) fetchedIds.add(id);
+    this.currencyCache = { league: resolved, fetchedAt: Date.now(), panel, fetchedIds };
     return panel;
   }
 
@@ -295,7 +297,7 @@ export class TradeClient {
       if (settings.poesessid) {
         headers.set("Cookie", `POESESSID=${settings.poesessid}`);
       }
-      const response = await fetch(`${TRADE_HOST}${path}`, { ...init, headers });
+      const response = await fetch(`${TRADE_HOST}${path}`, { ...init, headers, signal: AbortSignal.timeout(25000) });
       limiter.updateFromHeaders(response.headers);
       if (response.status === 429) {
         const retry = Number(response.headers.get("retry-after") || "5");

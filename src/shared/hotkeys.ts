@@ -1,3 +1,5 @@
+import { looksLikeItemText } from "./parser";
+
 export interface HotkeyConflict {
   ok: boolean;
   message?: string;
@@ -41,4 +43,12 @@ export function validateHotkeyPair(priceHotkey: string, tradeHotkey: string): Ho
 
 export function tradeSearchHomeUrl(league: string): string {
   return `https://pathofexile.tw/trade2/search/poe2/${encodeURIComponent(league)}`;
+}
+
+export function tradeOpenTarget(text: string, league: string): { home: boolean; url: string } {
+  const url = tradeSearchHomeUrl(league);
+  if (!String(text || "").trim() || !looksLikeItemText(text)) {
+    return { home: true, url };
+  }
+  return { home: false, url };
 }

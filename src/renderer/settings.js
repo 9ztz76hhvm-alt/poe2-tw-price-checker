@@ -35,7 +35,7 @@ function bindHotkeyField(field) {
     if (!accelerator) return;
     field.dataset.accelerator = accelerator;
     field.value = prettyHotkey(accelerator);
-    if (fields.hotkey.dataset.accelerator === fields.tradeHotkey.dataset.accelerator) {
+    if (sameHotkey(fields.hotkey.dataset.accelerator, fields.tradeHotkey.dataset.accelerator)) {
       statusText.textContent = "查價熱鍵與開啟交易站熱鍵不能相同。";
     }
   });
@@ -44,6 +44,10 @@ bindHotkeyField(fields.hotkey);
 bindHotkeyField(fields.tradeHotkey);
 
 document.getElementById("save").addEventListener("click", async () => {
+  if (sameHotkey(fields.hotkey.dataset.accelerator, fields.tradeHotkey.dataset.accelerator)) {
+    statusText.textContent = "查價熱鍵與開啟交易站熱鍵不能相同。請改其中一個再儲存。";
+    return;
+  }
   const next = {
     ...current,
     league: fields.league.value,
@@ -60,11 +64,17 @@ document.getElementById("save").addEventListener("click", async () => {
   };
   const saved = await window.poe2.saveSettings(next);
   current = saved.settings;
-  statusText.textContent = saved.hotkeyOk === false
-    ? `設定已儲存，但熱鍵註冊失敗：${saved.hotkeyError || "請改用其他組合鍵"}`
-    : saved.hotkeyWarning
-      ? `設定已儲存。${saved.hotkeyWarning}`
-      : "設定已儲存。";
+  fields.hotkey.value = prettyHotkey(current.hotkey);
+  fields.hotkey.dataset.accelerator = current.hotkey;
+  fields.tradeHotkey.value = prettyHotkey(current.tradeHotkey);
+  fields.tradeHotkey.dataset.accelerator = current.tradeHotkey;
+  statusText.textContent = saved.rejected
+    ? saved.hotkeyError || "熱鍵衝突，設定沒有儲存。"
+    : saved.hotkeyOk === false
+      ? `設定已儲存，但熱鍵註冊失敗：${saved.hotkeyError || "請改用其他組合鍵"}`
+      : saved.hotkeyWarning
+        ? `設定已儲存。${saved.hotkeyWarning}`
+        : "設定已儲存。";
 });
 
 document.getElementById("refresh").addEventListener("click", async () => {
@@ -120,6 +130,10 @@ function normalizeKey(event) {
   if (event.key === " ") return "Space";
   if (event.key.length === 1) return event.key.toUpperCase();
   return event.key;
+}
+
+function sameHotkey(left, right) {
+  return String(left || "").replace(/\s+/g, "").toLowerCase() === String(right || "").replace(/\s+/g, "").toLowerCase();
 }
 
 function prettyHotkey(accelerator) {

@@ -16,7 +16,7 @@ import {
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { groupAndSortListings, normalizeSort } from "../shared/sort";
-import { prettyHotkey, tradeSearchHomeUrl, validateHotkeyPair } from "../shared/hotkeys";
+import { prettyHotkey, tradeOpenTarget, tradeSearchHomeUrl, validateHotkeyPair } from "../shared/hotkeys";
 import { looksLikeItemText } from "../shared/parser";
 import type { AppSettings, PriceCheckResult, SearchFilters, SortPreference } from "../shared/types";
 import { titleLooksLikeGame } from "../shared/window-title";
@@ -250,7 +250,7 @@ async function waitForItemText(previous: string, timeoutMs: number): Promise<str
   return null;
 }
 
-async function readItemFromGame(): Promise<string> {
+async function readItemFromGame(allowClipboardFallback = true): Promise<string> {
   const previous = clipboard.readText();
   clipboard.writeText("");
   await sendCopyChord(false);
@@ -266,8 +266,10 @@ async function readItemFromGame(): Promise<string> {
     return text;
   }
   if (previous) clipboard.writeText(previous);
-  const fallback = clipboard.readText();
-  if (fallback && looksLikeItemText(fallback)) return fallback;
+  if (allowClipboardFallback) {
+    const fallback = clipboard.readText();
+    if (fallback && looksLikeItemText(fallback)) return fallback;
+  }
 
   const elevated = isCurrentProcessElevated();
   const foreground = await getForegroundWindowInfo();
@@ -420,17 +422,19 @@ async function runOpenTradeSearch(explicitText?: string): Promise<string> {
   lastTradeOpenError = "";
   const league = settings.league || "標準模式";
   const home = tradeSearchHomeUrl(league);
+  hideOverlay();
   try {
-    if (!explicitText) await ensureGameFocus();
-    let text = explicitText || "";
-    if (!text) {
+    if (explicitText === undefined) await ensureGameFocus();
+    let text = explicitText ?? "";
+    if (explicitText === undefined) {
       try {
-        text = await readItemFromGame();
+        text = await readItemFromGame(false);
       } catch {
         text = "";
       }
     }
-    if (!text || !looksLikeItemText(text)) {
+    const target = tradeOpenTarget(text, league);
+    if (target.home) {
       lastTradeOpenUrl = home;
       if (!smokeMode) void shell.openExternal(home);
       logLine("沒有物品文字，改開台服交易站搜尋頁", home);
@@ -528,6 +532,18 @@ function setupIpc(): void {
     };
   });
   ipcMain.handle("settings:save", async (_event, next: AppSettings) => {
+    const pair = validateHotkeyPair(next.hotkey, next.tradeHotkey);
+    if (!pair.ok) {
+      lastHotkeyError = pair.message || "熱鍵設定衝突";
+      return {
+        settings,
+        leagues: trade.getLeagues(),
+        hotkeyOk: false,
+        hotkeyError: lastHotkeyError,
+        hotkeyWarning: "",
+        rejected: true,
+      };
+    }
     settings = saveSettings(next);
     const hotkeyOk = registerHotkeys();
     return { settings, leagues: trade.getLeagues(), hotkeyOk, hotkeyError: lastHotkeyError, hotkeyWarning: lastHotkeyWarning };

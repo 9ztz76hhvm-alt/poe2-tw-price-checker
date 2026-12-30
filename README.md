@@ -85,11 +85,15 @@
 
    ![台服通貨比值](docs/screenshots/12-currency-ratio-panel.png)
 
-9. 按浮窗底部「在交易站開啟這次搜尋」，或在遊戲中按 **Ctrl+Shift+D**，會用預設瀏覽器打開台服交易站。
+9. 按浮窗底部「在交易站開啟這次搜尋」，會用預設瀏覽器打開台服交易站。
 
    ![在瀏覽器開啟台服交易站](docs/screenshots/10-open-in-browser.png)
 
-10. 按 **Esc** 或浮窗上的 × 關閉浮窗。查價浮窗出現時不會把遊戲焦點搶走；開始改條件後，浮窗會留著，方便繼續勾選。
+10. 在遊戲中把滑鼠移到物品上，按 **Ctrl+Shift+D**。程式會複製物品，並直接打開台服交易站的同等搜尋，不開浮窗。沒對到物品時，打開目前聯盟的搜尋頁。
+
+   ![Ctrl+Shift+D 直接開台服交易站](docs/screenshots/13-trade-hotkey-browser.png)
+
+11. 按 **Esc** 或浮窗上的 × 關閉浮窗。查價浮窗出現時不會把遊戲焦點搶走；開始改條件後，浮窗會留著，方便繼續勾選。
 
 若熱鍵沒反應：
 
@@ -100,8 +104,9 @@
 ### 熱鍵說明
 
 - **Ctrl+D**：顯示浮窗查價。這是本工具原本的預設，也與星衡等常見查價工具相同。
-- **Ctrl+Shift+D**：直接開台服交易站。已核對《流亡黯道 2》預設按鍵：移動是 WASD，技能第二組是 Ctrl+Q／E／R／T／F，引爆地雷是 Ctrl+D，並沒有 Ctrl+Shift+D。星衡預設是 Ctrl+D、Ctrl+Alt+D、Ctrl+Shift+R，也不是 Ctrl+Shift+D。
-- 兩個熱鍵不能設成同一個組合。若作業系統或其他程式已占用，設定頁會顯示註冊失敗。
+- **Ctrl+Shift+D**：直接開台服交易站。已核對《流亡黯道 2》預設按鍵：移動是 WASD，技能第二組是 Ctrl+Q／E／R／T／F，引爆地雷是 Ctrl+D，撿取是 Ctrl+Z，並沒有 Ctrl+Shift+D。星衡預設是 Ctrl+D、Ctrl+Alt+D、Ctrl+Shift+G、Ctrl+Shift+R；Exiled Exchange 2 與 Awakened PoE Trade 預設是 Ctrl+D、Ctrl+Alt+D、Alt+W。這些都不是 Ctrl+Shift+D。若你同時開著 poe2.ai，它的預設查價熱鍵也是 Ctrl+Shift+D，請改其中一邊。
+- 兩個熱鍵不能設成同一個組合，設定頁會拒絕儲存。若作業系統或其他程式已占用，設定頁會顯示註冊失敗。
+- 沒對到物品、或複製到的不是物品文字時，會打開目前聯盟的台服搜尋頁，不會沿用上一次剪貼簿裡的舊物品。
 - 若你有用地雷技能，請把查價熱鍵改成其他組合。
 
 ### Windows Defender 若跳出警告
@@ -171,7 +176,7 @@ npm run dist:win
 - `.github/workflows/ci.yml`：Linux 測試與編譯，以及 `windows-latest` 煙霧測試
 - `.github/workflows/release.yml`：在 `windows-latest` 打包。推送 `v*` 標籤時會先做煙霧測試，通過後才建立 Release 並附上 exe
 
-煙霧測試會啟動打包後的程式，確認兩個熱鍵有註冊、可用繁中物品文字查到台服市集、切換詞綴會重查、掛單依通貨分組，並建立浮窗。Windows 上還會開一個標題為「流亡黯道 2」的測試視窗，模擬複製後走同一條查價流程。
+煙霧測試會啟動打包後的程式，確認兩個熱鍵有註冊、可用繁中物品文字查到台服市集、切換詞綴會重查、掛單依通貨分組，並建立浮窗。開啟交易站熱鍵會產生台服搜尋網址；沒有物品文字時改開目前聯盟搜尋頁，且不留下浮窗。Windows 上還會開一個標題為「流亡黯道 2」的測試視窗，模擬複製後走同一條查價流程。
 
 推送 `v*` 標籤後，Windows runner 會建置安裝版與免安裝版，並附到該版本的 GitHub Release。
 
@@ -216,7 +221,7 @@ npm run dist:win
 npm test
 ```
 
-測試使用 `tests/fixtures/` 裡的繁中物品文字樣本，並涵蓋各類詞綴的解析與篩選對應、分組排序、熱鍵衝突，以及台服網址。
+測試使用 `tests/fixtures/` 裡的繁中物品文字樣本，並涵蓋各類詞綴的解析與篩選對應、分組排序、熱鍵衝突、沒有物品時改開聯盟搜尋頁，以及台服網址。
 
 若要對真實台服 API 做一次查詢：
 

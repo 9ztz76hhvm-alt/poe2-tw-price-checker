@@ -82,6 +82,7 @@ interface SmokeReport {
   tradeHotkey: string;
   tradeOpenOk: boolean;
   tradeHomeOk: boolean;
+  tradeOverlaySkipped: boolean;
   currencyPanelOk: boolean;
   taiwanOnlyOk: boolean;
   foregroundTitle: string;
@@ -192,6 +193,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     tradeHotkey: ctx.getTradeHotkey(),
     tradeOpenOk: false,
     tradeHomeOk: false,
+    tradeOverlaySkipped: false,
     currencyPanelOk: false,
     taiwanOnlyOk: false,
     foregroundTitle: "",
@@ -278,10 +280,17 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     if (!report.tradeOpenOk) {
       report.errors.push(`開啟交易站熱鍵沒有產生台服搜尋網址：${opened}`);
     }
+    const league = ctx.getLastResult()?.league || "瓦爾克拉斯征服者";
+    const expectedHome = `https://pathofexile.tw/trade2/search/poe2/${encodeURIComponent(league)}`;
     const home = await ctx.openTradeSearch("");
-    report.tradeHomeOk = home === `https://pathofexile.tw/trade2/search/poe2/${encodeURIComponent(ctx.getLastResult()?.league || "瓦爾克拉斯征服者")}` || home.startsWith("https://pathofexile.tw/trade2/search/poe2/");
+    const junk = await ctx.openTradeSearch("這不是物品文字");
+    report.tradeHomeOk = home === expectedHome && junk === expectedHome;
     if (!report.tradeHomeOk) {
-      report.errors.push(`沒有物品時沒有打開台服搜尋頁：${home}`);
+      report.errors.push(`沒有物品時沒有打開台服搜尋頁：${home} / ${junk}`);
+    }
+    report.tradeOverlaySkipped = !ctx.getOverlay()?.isVisible();
+    if (!report.tradeOverlaySkipped) {
+      report.errors.push("開啟交易站熱鍵後浮窗仍顯示");
     }
 
     try {
@@ -298,7 +307,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.tradeUrl = result?.tradeUrl || ctx.getLastTradeUrl();
     report.itemName = result?.item.displayName || result?.item.name || "";
     report.overlayCreated = Boolean(ctx.getOverlay() && !ctx.getOverlay()?.isDestroyed());
-    report.taiwanOnlyOk = [report.tradeUrl, opened, home].every((url) => !url || url.startsWith("https://pathofexile.tw/"));
+    report.taiwanOnlyOk = [report.tradeUrl, opened, home, junk].every((url) => !url || url.startsWith("https://pathofexile.tw/"));
     if (!report.tradeOk) {
       report.errors.push(ctx.getLastError() || "台服交易查詢沒有回傳結果");
     }
@@ -323,6 +332,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.tradeHotkeyRegistered &&
     report.tradeOpenOk &&
     report.tradeHomeOk &&
+    report.tradeOverlaySkipped &&
     report.currencyPanelOk &&
     report.taiwanOnlyOk &&
     (report.copySkipped || report.copyPathOk) &&
