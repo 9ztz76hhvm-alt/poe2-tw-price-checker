@@ -20,7 +20,7 @@ export const FONT_PX: Record<FontSize, number> = {
 
 export const DEFAULT_FONT_SIZE: FontSize = "xlarge";
 export const OVERLAY_WORK_AREA_RATIO = 0.92;
-export const OVERLAY_LEFT_MIN_PX = 300;
+export const OVERLAY_LEFT_MIN_PX = 380;
 
 const FONT_RANK: Record<FontSize, number> = {
   small: 0,

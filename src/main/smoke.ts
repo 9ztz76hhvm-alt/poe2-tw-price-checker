@@ -287,9 +287,15 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     const columnLayout = overlayForColumns && !overlayForColumns.isDestroyed()
       ? await overlayForColumns.webContents.executeJavaScript("window.measureOverlayLayout && window.measureOverlayLayout()")
       : null;
-    report.twoColumnOk = Boolean(columnLayout?.twoColumn && columnLayout?.titleButtons && columnLayout?.maxBoxOk);
+    report.twoColumnOk = Boolean(
+      columnLayout?.twoColumn &&
+        columnLayout?.titleButtons &&
+        columnLayout?.maxBoxOk &&
+        columnLayout?.modOneLineOk &&
+        columnLayout?.defaultBoundOk,
+    );
     if (!report.twoColumnOk) {
-      report.errors.push("完整浮窗沒有左右兩欄、標題列沒有字體按鈕，或上限欄被裁切");
+      report.errors.push("完整浮窗沒有左右兩欄、標題列沒有字體按鈕、詞綴沒有排成一列，或數值欄被裁切");
     }
     if (!report.mascotShowingResult) {
       report.errors.push(ctx.getLastError() || "剪貼簿查價沒有讓小價顯示結果");

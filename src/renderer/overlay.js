@@ -35,6 +35,8 @@ let expandedRows = new Set();
 let filterSignature = "";
 let groupsOpen = false;
 let filtersDirty = false;
+let showMaxBoxes = false;
+let lastFilterItemKey = "";
 
 openTradeBtn.addEventListener("click", () => {
   if (currentTradeUrl) window.poe2.openTrade(currentTradeUrl);
@@ -159,6 +161,12 @@ function renderResult(result, searching) {
   currentFilters = clone(result.filters);
   currentSort = result.sort || currentSort;
   const item = result.item || {};
+  const itemKey = `${item.displayName || item.name || ""}|${item.baseType || ""}|${(result.filters?.mods || []).map((mod) => mod.key).join(",")}`;
+  if (itemKey !== lastFilterItemKey) {
+    showMaxBoxes = false;
+    lastFilterItemKey = itemKey;
+    filterSignature = "";
+  }
   const name = item.displayName || item.name || "查價結果";
   const base = item.baseType && item.baseType !== name ? ` · ${item.baseType}` : "";
   titleEl.textContent = `${name}${base}`;
@@ -289,6 +297,7 @@ function renderFiltersIfNeeded(item, filters) {
     corrupted: filters.corrupted,
     sockets: filters.runeSockets,
     itemLevel: filters.itemLevel,
+    showMaxBoxes,
     mods: (filters.mods || []).map((mod) => [mod.key, mod.enabled, mod.min, mod.max]),
   });
   if (signature === filterSignature && filtersEl.querySelector("[data-mod-enabled-input], #corrupted")) return;
@@ -297,6 +306,15 @@ function renderFiltersIfNeeded(item, filters) {
   filtersEl.innerHTML = renderMainFilters(item, filters);
   filterSignature = signature;
   bindFilterEvents(filtersEl);
+  const maxToggle = document.getElementById("show-max-toggle");
+  if (maxToggle) {
+    maxToggle.addEventListener("click", () => {
+      currentFilters = readFiltersFromDom();
+      showMaxBoxes = !showMaxBoxes;
+      filterSignature = "";
+      if (currentResult) renderFiltersIfNeeded(currentResult.item, currentFilters);
+    });
+  }
   if (activeKey) {
     const restore = filtersEl.querySelector(`[data-mod-enabled-input="${activeKey}"]`) || document.getElementById(activeKey);
     if (restore) restore.focus();
@@ -310,23 +328,37 @@ function rangeRuleLabel(mod) {
   return "";
 }
 
+function modUsesMaxBound(mod) {
+  return Boolean(mod) && (mod.min == null || mod.min === "") && mod.max != null && mod.max !== "";
+}
+
 function renderMainFilters(item, filters) {
   if (!filters) return "";
+  filtersEl.classList.toggle("show-max", showMaxBoxes);
   const parts = ['<h2>詞綴（勾選 = 必須有）</h2>'];
   if (filters.mods && filters.mods.length) {
     filters.mods.forEach((mod, index) => {
       const prefix = mod.kind && mod.kind !== "explicit" ? `${mod.kindLabel}：` : "";
       const rangeLabel = rangeRuleLabel(mod);
+      const fullText = `${prefix}${mod.text}${mod.unmatched ? "（尚未對上）" : ""}${rangeLabel ? ` ${rangeLabel}` : ""}`;
+      const visibleText = `${mod.text}${mod.unmatched ? "（尚未對上）" : ""}`;
       const minTitle = rangeLabel || "下限";
+      const maxOnly = !showMaxBoxes && modUsesMaxBound(mod);
+      const boundInputs = showMaxBoxes
+        ? `<input type="number" data-mod-min="${index}" value="${mod.min ?? ""}" placeholder="${rangeLabel ? "平均" : "下限"}" title="${escapeHtml(minTitle)}" ${mod.unmatched ? "disabled" : ""}/>
+          <input type="number" data-mod-max="${index}" value="${mod.max ?? ""}" placeholder="上限" title="上限" ${mod.unmatched ? "disabled" : ""}/>`
+        : maxOnly
+          ? `<input type="number" data-mod-max="${index}" value="${mod.max ?? ""}" placeholder="上限" title="上限" ${mod.unmatched ? "disabled" : ""}/>`
+          : `<input type="number" data-mod-min="${index}" value="${mod.min ?? ""}" placeholder="${rangeLabel ? "平均" : "下限"}" title="${escapeHtml(minTitle)}" ${mod.unmatched ? "disabled" : ""}/>`;
       parts.push(
         `<div class="mod-row ${mod.unmatched ? "unmatched" : ""}" data-mod-index="${index}" data-mod-enabled="${mod.enabled ? "1" : "0"}">
           <input type="checkbox" data-mod-enabled-input="${index}" ${mod.enabled ? "checked" : ""} ${mod.unmatched ? "disabled" : ""}/>
-          <span class="mod-text">${escapeHtml(prefix + mod.text)}${mod.unmatched ? "（尚未對上）" : ""}${rangeLabel ? `<span class="mod-range-note">${escapeHtml(rangeLabel)}</span>` : ""}</span>
-          <input type="number" data-mod-min="${index}" value="${mod.min ?? ""}" placeholder="${rangeLabel ? "平均" : "下限"}" title="${escapeHtml(minTitle)}" ${mod.unmatched ? "disabled" : ""}/>
-          <input type="number" data-mod-max="${index}" value="${mod.max ?? ""}" placeholder="上限" title="上限" ${mod.unmatched ? "disabled" : ""}/>
+          <span class="mod-text" title="${escapeHtml(fullText)}">${escapeHtml(visibleText)}</span>
+          ${boundInputs}
         </div>`,
       );
     });
+    parts.push(`<button type="button" class="max-toggle" id="show-max-toggle">${showMaxBoxes ? "隱藏上限" : "顯示上限"}</button>`);
   } else {
     parts.push('<p class="muted">這件物品沒有可比對的詞綴。</p>');
   }
@@ -796,11 +828,31 @@ window.measureOverlayLayout = function measureOverlayLayout() {
   const leftBox = left.getBoundingClientRect();
   const rightBox = right.getBoundingClientRect();
   const style = getComputedStyle(body);
-  const maxInputs = [...document.querySelectorAll("[data-mod-max]")];
-  const maxBoxOk = maxInputs.length > 0 && maxInputs.every((input) => {
+  const rangeInputs = [...document.querySelectorAll(".filters .mod-row input[type='number']")];
+  const maxBoxOk = rangeInputs.length > 0 && rangeInputs.every((input) => {
     const box = input.getBoundingClientRect();
     const clipped = input.scrollWidth > input.clientWidth + 1;
-    return box.width >= 68 && box.right <= leftBox.right - 2 && box.left >= leftBox.left && !clipped;
+    return box.width >= 64 && box.right <= leftBox.right - 2 && box.left >= leftBox.left && leftBox.right - box.right <= 28 && !clipped;
+  });
+  const modRows = [...document.querySelectorAll(".filters .mod-row")];
+  const modOneLineOk = modRows.length > 0 && modRows.every((row) => {
+    const text = row.querySelector(".mod-text");
+    return text && text.scrollHeight <= text.clientHeight + 2 && row.getBoundingClientRect().height <= 48;
+  });
+  const filtersBox = filtersEl.getBoundingClientRect();
+  const quick = filtersEl.querySelector(".quick-filters");
+  const quickBox = quick ? quick.getBoundingClientRect() : null;
+  const modsVisibleOk = modRows.length > 0 && modRows.every((row) => {
+    const box = row.getBoundingClientRect();
+    return box.top >= filtersBox.top - 1 && box.bottom <= filtersBox.bottom + 1;
+  }) && Boolean(quickBox && quickBox.bottom <= filtersBox.bottom + 2);
+  const filtersNeedScroll = filtersEl.scrollHeight > filtersEl.clientHeight + 2;
+  const filtersOverflowPx = Math.max(0, filtersEl.scrollHeight - filtersEl.clientHeight);
+  const leftShare = leftBox.width / Math.max(1, leftBox.width + rightBox.width);
+  const defaultBoundOk = !showMaxBoxes && modRows.length > 0 && modRows.every((row) => row.querySelectorAll("input[type='number']").length === 1);
+  const modTextClipped = modRows.some((row) => {
+    const text = row.querySelector(".mod-text");
+    return Boolean(text && text.scrollWidth > text.clientWidth + 1);
   });
   const cheapHostEl = document.getElementById("cheap-host");
   const cheapHead = cheapHostEl && cheapHostEl.querySelector(".cheap-head");
@@ -835,10 +887,20 @@ window.measureOverlayLayout = function measureOverlayLayout() {
     columns: style.gridTemplateColumns,
     left: { x: leftBox.x, y: leftBox.y, width: leftBox.width, height: leftBox.height, right: leftBox.right },
     right: { x: rightBox.x, y: rightBox.y, width: rightBox.width, height: rightBox.height },
-    twoColumn: leftBox.right <= rightBox.x + 2 && leftBox.width >= 280 && rightBox.width >= 280 && Math.abs(leftBox.top - rightBox.top) <= 4,
+    twoColumn: leftBox.right <= rightBox.x + 2 && leftBox.width >= 360 && rightBox.width >= 280 && Math.abs(leftBox.top - rightBox.top) <= 4,
     fontPx: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--font")) || 0,
     titleButtons: Boolean(document.getElementById("font-smaller") && document.getElementById("font-larger")),
     maxBoxOk,
+    rangeBoxOk: maxBoxOk,
+    modCount: modRows.length,
+    modOneLineOk,
+    modsVisibleOk,
+    filtersNeedScroll,
+    filtersOverflowPx,
+    leftShare,
+    showMaxBoxes,
+    defaultBoundOk,
+    modTextClipped,
     compactHero: Boolean(compactHeroEl),
     compactHeroOneRow,
     compactHeroMetrics,

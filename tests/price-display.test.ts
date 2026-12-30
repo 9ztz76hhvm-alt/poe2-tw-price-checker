@@ -240,7 +240,8 @@ describe("畫面只顯示真實掛單價", () => {
     ];
     const text = await loadOverlay(result);
     expect(text).toContain("附加 2 至 49 閃電傷害");
-    expect(text).toContain("平均 ≥ 25.5（交易站規則）");
+    const title = `${document.querySelector(".mod-text")?.getAttribute("title") || ""} ${document.querySelector("[data-mod-min]")?.getAttribute("title") || ""}`;
+    expect(title).toContain("平均 ≥ 25.5（交易站規則）");
     expect(text).not.toContain("中位");
     expect(result.sell.speech).not.toContain("平均");
   });

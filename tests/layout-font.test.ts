@@ -43,9 +43,14 @@ describe("浮窗兩欄與字體", () => {
   it("寬度至少 1024 DIP 時維持左右兩欄，不改成上下堆疊", () => {
     expect(overlayCss).not.toMatch(/@media\s*\(\s*max-width:\s*920px\s*\)/);
     expect(overlayCss).not.toMatch(/grid-template-columns:\s*1fr\s*;/);
-    expect(overlayCss).toMatch(/grid-template-columns:\s*minmax\(300px,\s*36%\)\s*minmax\(0,\s*1fr\)/);
-    expect(overlayCss).toMatch(/\.left\s*\{[^}]*min-width:\s*300px/s);
-    expect(overlayCss).toMatch(/\.mod-row\s*\{[^}]*3\.3em\s+3\.3em/s);
+    expect(overlayCss).toMatch(/grid-template-columns:\s*minmax\(380px,\s*44%\)\s*minmax\(0,\s*1fr\)/);
+    expect(overlayCss).toMatch(/\.left\s*\{[^}]*min-width:\s*380px/s);
+    expect(overlayCss).toMatch(/\.mod-row\s*\{[^}]*28px\s+minmax\(0,\s*1fr\)\s+70px/s);
+    expect(overlayCss).toMatch(/\.mod-row\s*\{[^}]*width:\s*100%/s);
+    expect(overlayCss).toMatch(/\.mod-row \.mod-text\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(overlayCss).toMatch(/\.filters\.show-max \.mod-row/);
+    expect(overlayCss).toMatch(/\.max-toggle/);
+    expect(overlayCss).not.toMatch(/grid-template-columns:\s*356px/);
     expect(overlayCss).toMatch(/\.sell-card\.compact/);
     expect(overlayCss).toMatch(/\.sell-card\.compact \.sell-hero-row\s*\{[^}]*flex-wrap:\s*nowrap/s);
     expect(overlayCss).toMatch(/\.sell-card\.compact \.big \.skip-note\s*\{[^}]*white-space:\s*nowrap/s);

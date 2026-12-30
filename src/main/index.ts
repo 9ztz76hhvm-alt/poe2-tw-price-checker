@@ -976,9 +976,7 @@ async function captureWindow(win: BrowserWindow | null, file: string): Promise<v
   writeFileSync(file, image.toPNG());
 }
 
-async function captureWorkAreaScreenshots(dir: string): Promise<number> {
-  mkdirSync(dir, { recursive: true });
-  const ring = `物品種類: 戒指
+const CAPTURE_RING = `物品種類: 戒指
 稀有度: 稀有
 龍災 螺旋
 金光戒指
@@ -995,65 +993,164 @@ async function captureWorkAreaScreenshots(dir: string): Promise<number> {
 +25% 冰冷抗性
 增加 14% 找到的物品稀有度
 `;
+
+const CAPTURE_BOW = `物品種類: 弓
+稀有度: 稀有
+精魂 寶記
+狂熱者之弓
+--------
+物理傷害: 31-47
+閃電傷害: 4-89 (augmented)
+暴擊率: 5.00%
+每秒攻擊次數: 1.20
+--------
+需求:
+等級: 39
+敏捷: 90
+--------
+插槽: S S
+--------
+物品等級: 43
+--------
+附加 2 至 40 閃電傷害 (rune)
+--------
+附加 2 至 49 閃電傷害
++14% 的暴擊傷害加成
+每擊中一個敵人，獲得 3 生命
+每個被擊殺的敵人，獲得 11 魔力
++45 最大生命
++32% 火焰抗性
+`;
+
+async function readOverlayCaptureState(): Promise<{ layout: any; overlayText: string }> {
+  const layout = overlay && !overlay.isDestroyed()
+    ? await overlay.webContents.executeJavaScript("window.measureOverlayLayout && window.measureOverlayLayout()")
+    : null;
+  const overlayText = overlay && !overlay.isDestroyed()
+    ? await overlay.webContents.executeJavaScript("document.body.innerText")
+    : "";
+  return { layout, overlayText: String(overlayText || "") };
+}
+
+async function captureWorkAreaScreenshots(dir: string): Promise<number> {
+  mkdirSync(dir, { recursive: true });
   try {
     overlayPinned = true;
     const previous = settings;
     settings = saveSettings({ ...settings, fontSize: "xlarge", priceView: "mascot", searchMode: "normal" });
     applySettingsSideEffects(previous);
-    clipboard.writeText(ring);
+    const tag = captureWorkArea ? `${captureWorkArea.width}x${captureWorkArea.height}` : "native";
+
+    clipboard.writeText(CAPTURE_RING);
     await checkClipboardText();
     await delay(600);
     if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
     await delay(400);
-    const tag = captureWorkArea ? `${captureWorkArea.width}x${captureWorkArea.height}` : "native";
+    await captureWindow(overlay, join(dir, `overlay-ring-${tag}.png`));
     await captureWindow(overlay, join(dir, `overlay-${tag}.png`));
     await captureWindow(mascot, join(dir, `mascot-${tag}.png`));
-    const layout = overlay && !overlay.isDestroyed()
-      ? await overlay.webContents.executeJavaScript("window.measureOverlayLayout && window.measureOverlayLayout()")
-      : null;
-    const overlayText = overlay && !overlay.isDestroyed()
-      ? await overlay.webContents.executeJavaScript("document.body.innerText")
-      : "";
+    const ringState = await readOverlayCaptureState();
     writeFileSync(
-      join(dir, `layout-${tag}.json`),
+      join(dir, `layout-ring-${tag}.json`),
       `${JSON.stringify({
         workArea: captureWorkArea,
         overlay: overlay?.getBounds() || null,
-        layout,
+        layout: ringState.layout,
         searchMode: lastPriceResult?.filters?.searchMode || "",
         suggestedText: lastPriceResult?.sell?.suggestedText || "",
         cheapCount: lastPriceResult?.cheapList?.rows?.length || 0,
-        maxBoxOk: layout?.maxBoxOk || false,
-        cheapFitRows: layout?.cheapFitRows || 0,
-        cheapVisibleRows: layout?.cheapVisibleRows || 0,
+        maxBoxOk: ringState.layout?.maxBoxOk || false,
+        cheapFitRows: ringState.layout?.cheapFitRows || 0,
+        cheapVisibleRows: ringState.layout?.cheapVisibleRows || 0,
       }, null, 2)}\n`,
     );
-    if (!layout?.twoColumn) throw new Error(`浮窗在 ${tag} 不是左右兩欄`);
-    if ((layout.fontPx || 0) < 26) throw new Error(`浮窗在 ${tag} 字體只有 ${layout.fontPx}px`);
+    writeFileSync(join(dir, `layout-${tag}.json`), `${JSON.stringify({
+      workArea: captureWorkArea,
+      overlay: overlay?.getBounds() || null,
+      layout: ringState.layout,
+    }, null, 2)}\n`);
+    if (!ringState.layout?.twoColumn) throw new Error(`浮窗在 ${tag} 不是左右兩欄`);
+    if ((ringState.layout.fontPx || 0) < 26) throw new Error(`浮窗在 ${tag} 字體只有 ${ringState.layout.fontPx}px`);
+    if ((ringState.layout.left?.width || 0) < 380) throw new Error(`浮窗在 ${tag} 左欄只有 ${ringState.layout.left?.width}px`);
+    if ((ringState.layout.leftShare || 0) < 0.4) throw new Error(`浮窗在 ${tag} 左欄比例只有 ${ringState.layout.leftShare}`);
     if (lastPriceResult?.filters?.searchMode !== "normal") throw new Error(`戒指截圖進了底材模式`);
     if (!lastPriceResult?.sell?.suggestedText) throw new Error(`戒指截圖沒有建議掛價：${lastPriceResult?.sell?.speech || lastPriceError || "無"}`);
-    if (!String(overlayText).includes("建議掛") || !String(overlayText).includes("前 10 便宜") || !String(overlayText).includes("詞綴（勾選 = 必須有）")) {
+    if (!ringState.overlayText.includes("建議掛") || !ringState.overlayText.includes("前 10 便宜") || !ringState.overlayText.includes("詞綴（勾選 = 必須有）")) {
       throw new Error(`浮窗在 ${tag} 第一眼缺少建議掛、前 10 便宜或詞綴標題`);
     }
-    if (String(overlayText).includes("最值錢的詞結果") && String(overlayText).includes("拿掉這條")) {
+    if (ringState.overlayText.includes("最值錢的詞結果") && ringState.overlayText.includes("拿掉這條")) {
       throw new Error(`浮窗在 ${tag} 第一眼就展開了最值錢的詞結果`);
     }
-    if (!layout?.maxBoxOk) throw new Error(`浮窗在 ${tag} 的上限欄被裁切`);
-    if (captureWorkArea && captureWorkArea.height <= 864 && !layout?.compactHero) {
+    if (!ringState.layout?.maxBoxOk) throw new Error(`浮窗在 ${tag} 的數值欄被裁切`);
+    if (!ringState.layout?.defaultBoundOk) throw new Error(`浮窗在 ${tag} 預設沒有只顯示一個數值欄`);
+    if (!ringState.layout?.modOneLineOk) throw new Error(`浮窗在 ${tag} 的詞綴沒有排成一列`);
+    if (ringState.layout?.modTextClipped) throw new Error(`戒指在 ${tag} 的詞綴被截成省略號`);
+    if (!ringState.overlayText.includes("增加 12% 找到的物品稀有度") || !ringState.overlayText.includes("增加 14% 找到的物品稀有度")) {
+      throw new Error(`戒指在 ${tag} 沒有完整顯示稀有度詞綴`);
+    }
+    if ((ringState.layout.modCount || 0) < 5) throw new Error(`戒指在 ${tag} 只看到 ${ringState.layout.modCount || 0} 條詞綴`);
+    if (!ringState.layout?.modsVisibleOk) throw new Error(`戒指在 ${tag} 的詞綴或汙染／插槽沒有完整顯示`);
+    if (ringState.layout?.filtersNeedScroll) throw new Error(`戒指在 ${tag} 的左欄需要捲動`);
+    if (!ringState.overlayText.includes("顯示上限") || !ringState.overlayText.includes("汙染") || !ringState.overlayText.includes("插槽")) {
+      throw new Error(`戒指在 ${tag} 缺少顯示上限、汙染或插槽`);
+    }
+    if (captureWorkArea && captureWorkArea.height <= 864 && !ringState.layout?.compactHero) {
       throw new Error(`浮窗在 ${tag} 沒有改成精簡建議列`);
     }
-    if (layout?.compactHero && !layout?.compactHeroOneRow) {
+    if (ringState.layout?.compactHero && !ringState.layout?.compactHeroOneRow) {
       throw new Error(`浮窗在 ${tag} 的精簡建議列沒有完整排成一列`);
     }
-    if (layout?.compactHero && (!String(overlayText).includes("第二低") || !String(overlayText).includes("已略過"))) {
+    if (ringState.layout?.compactHero && (!ringState.overlayText.includes("第二低") || !ringState.overlayText.includes("已略過"))) {
       throw new Error(`浮窗在 ${tag} 的精簡建議列缺少第二低或已略過`);
     }
-    if (String(overlayText).includes("其他通貨最低")) {
+    if (ringState.overlayText.includes("其他通貨最低")) {
       throw new Error(`浮窗在 ${tag} 仍顯示其他通貨最低`);
     }
     const needFit = captureWorkArea && captureWorkArea.height >= 1080 ? 10 : 5;
-    if ((layout?.cheapFitRows || 0) < needFit) {
-      throw new Error(`浮窗在 ${tag} 的前 10 便宜只排得下 ${layout?.cheapFitRows || 0} 列，需要 ${needFit} 列`);
+    if ((ringState.layout?.cheapFitRows || 0) < needFit) {
+      throw new Error(`浮窗在 ${tag} 的前 10 便宜只排得下 ${ringState.layout?.cheapFitRows || 0} 列，需要 ${needFit} 列`);
+    }
+    if (overlay && !overlay.isDestroyed()) {
+      await overlay.webContents.executeJavaScript(`document.getElementById("show-max-toggle")?.click()`);
+      await delay(200);
+      const shown = await readOverlayCaptureState();
+      await captureWindow(overlay, join(dir, `overlay-ring-max-${tag}.png`));
+      if (!shown.layout?.showMaxBoxes) throw new Error(`浮窗在 ${tag} 點了顯示上限後沒有打開上限欄`);
+      const maxCount = await overlay.webContents.executeJavaScript(`document.querySelectorAll("[data-mod-max]").length`);
+      if (Number(maxCount) < 5) throw new Error(`浮窗在 ${tag} 顯示上限後只有 ${maxCount} 個上限欄`);
+      await overlay.webContents.executeJavaScript(`document.getElementById("show-max-toggle")?.click()`);
+      await delay(150);
+    }
+
+    clipboard.writeText(CAPTURE_BOW);
+    await checkClipboardText();
+    await delay(600);
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
+    await delay(400);
+    await captureWindow(overlay, join(dir, `overlay-bow-${tag}.png`));
+    const bowState = await readOverlayCaptureState();
+    writeFileSync(
+      join(dir, `layout-bow-${tag}.json`),
+      `${JSON.stringify({
+        workArea: captureWorkArea,
+        overlay: overlay?.getBounds() || null,
+        layout: bowState.layout,
+        searchMode: lastPriceResult?.filters?.searchMode || "",
+        total: lastPriceResult?.total || 0,
+        speech: lastPriceResult?.sell?.speech || "",
+      }, null, 2)}\n`,
+    );
+    if (!bowState.layout?.twoColumn) throw new Error(`弓在 ${tag} 不是左右兩欄`);
+    if ((bowState.layout.fontPx || 0) < 26) throw new Error(`弓在 ${tag} 字體只有 ${bowState.layout.fontPx}px`);
+    if (!bowState.layout?.modOneLineOk) throw new Error(`弓在 ${tag} 的詞綴沒有排成一列`);
+    if ((bowState.layout.modCount || 0) < 7) throw new Error(`弓在 ${tag} 只看到 ${bowState.layout.modCount || 0} 條詞綴`);
+    if (!bowState.overlayText.includes("詞綴（勾選 = 必須有）") || !bowState.overlayText.includes("顯示上限")) {
+      throw new Error(`弓在 ${tag} 缺少詞綴標題或顯示上限`);
+    }
+    if (captureWorkArea && captureWorkArea.width === 1366 && captureWorkArea.height === 768) {
+      if (!bowState.layout?.modsVisibleOk && (bowState.layout?.filtersOverflowPx || 0) > 48) {
+        throw new Error(`弓在 1366x768 需要捲動 ${bowState.layout?.filtersOverflowPx || 0}px`);
+      }
     }
     return 0;
   } catch (error) {
