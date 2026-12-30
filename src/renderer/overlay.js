@@ -100,6 +100,9 @@ window.addEventListener("wheel", (event) => {
   event.preventDefault();
   changeFont(event.deltaY < 0 ? 1 : -1);
 }, { passive: false });
+window.addEventListener("resize", () => {
+  if (currentResult) renderHeadline(currentResult, false);
+});
 
 window.poe2.getUiSettings().then((settings) => applySettings(settings));
 window.poe2.onUiSettings((settings) => applySettings(settings));
@@ -206,29 +209,48 @@ function renderHeadline(result, searching) {
     if (sell.offerRelax) parts.push(`<div class="sell-extra"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
     parts.push(`</div>`);
   } else {
-    parts.push(`<div class="sell-card"><div class="sell-right"><div class="label">建議掛</div><div class="suggest-row">`);
-    parts.push(`<strong title="${escapeHtml(sell.rule || "")}">${escapeHtml(sell.suggestedText || "—")}</strong>`);
-    if (sell.copyText) parts.push(`<button type="button" class="copy-btn" id="copy-suggest">複製</button>`);
-    parts.push(`</div>`);
-    if (sell.suggestedEquivalentText) {
-      parts.push(`<div class="equiv">${escapeHtml(sell.suggestedEquivalentText)}</div>`);
-    }
-    parts.push(`</div><div class="sell-left"><div class="label">最低賣（${countLabel}）</div>`);
-    if (sell.ignoredOutliers) {
-      parts.push(`<div class="big">${escapeHtml(`最低 ${sell.lowestText || "—"}`)}<span class="skip-note">${escapeHtml("（疑似誤標，已略過）")}</span></div>`);
+    const compact = window.innerHeight <= 820;
+    parts.push(`<div class="sell-card${compact ? " compact" : ""}">`);
+    if (compact) {
+      parts.push(`<div class="sell-hero-row">`);
+      parts.push(`<div class="sell-right"><span class="label">建議掛</span><div class="suggest-row">`);
+      parts.push(`<strong title="${escapeHtml(sell.rule || "")}">${escapeHtml(sell.suggestedText || "—")}</strong>`);
+      if (sell.copyText) parts.push(`<button type="button" class="copy-btn" id="copy-suggest">複製</button>`);
+      parts.push(`</div></div>`);
+      parts.push(`<span class="hero-sep" aria-hidden="true">|</span>`);
+      parts.push(`<div class="sell-left"><span class="label">最低賣</span><div class="low-row">`);
+      if (sell.ignoredOutliers) {
+        parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}<span class="skip-note">${escapeHtml("（疑似誤標，已略過）")}</span></div>`);
+      } else {
+        parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}</div>`);
+      }
+      if (sell.secondLowestText) {
+        const secondAmount = String(sell.secondLowestText).trim().split(/\s+/)[0] || sell.secondLowestText;
+        parts.push(`<div class="other-lows">· 第二低 ${escapeHtml(secondAmount)}</div>`);
+      }
+      parts.push(`</div></div></div>`);
     } else {
-      parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}</div>`);
+      parts.push(`<div class="sell-right"><div class="label">建議掛</div><div class="suggest-row">`);
+      parts.push(`<strong title="${escapeHtml(sell.rule || "")}">${escapeHtml(sell.suggestedText || "—")}</strong>`);
+      if (sell.copyText) parts.push(`<button type="button" class="copy-btn" id="copy-suggest">複製</button>`);
+      parts.push(`</div>`);
+      if (sell.suggestedEquivalentText) {
+        parts.push(`<div class="equiv">${escapeHtml(sell.suggestedEquivalentText)}</div>`);
+      }
+      parts.push(`</div><div class="sell-left"><div class="label">最低賣（${countLabel}）</div><div class="low-row">`);
+      if (sell.ignoredOutliers) {
+        parts.push(`<div class="big">${escapeHtml(`最低 ${sell.lowestText || "—"}`)}<span class="skip-note">${escapeHtml("（疑似誤標，已略過）")}</span></div>`);
+      } else {
+        parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}</div>`);
+      }
+      if (!sell.ignoredOutliers && sell.lowestEquivalentText) {
+        parts.push(`<div class="equiv">${escapeHtml(sell.lowestEquivalentText)}</div>`);
+      }
+      if (sell.secondLowestText) {
+        parts.push(`<div class="other-lows">第二低 ${escapeHtml(sell.secondLowestText)}</div>`);
+      }
+      parts.push(`</div></div>`);
     }
-    if (!sell.ignoredOutliers && sell.lowestEquivalentText) {
-      parts.push(`<div class="equiv">${escapeHtml(sell.lowestEquivalentText)}</div>`);
-    }
-    if (sell.secondLowestText) {
-      parts.push(`<div class="other-lows">第二低 ${escapeHtml(sell.secondLowestText)}</div>`);
-    }
-    if (sell.otherLows && sell.otherLows.length) {
-      parts.push(`<div class="other-lows">其他通貨最低：${sell.otherLows.map((row) => escapeHtml(row.text)).join(" · ")}</div>`);
-    }
-    parts.push(`</div>`);
     const extras = [];
     if (sell.relaxedOnly) extras.push("只找到放寬後的掛單。");
     if (sell.fewListings) extras.push("一模一樣詞綴的掛單很少。");
@@ -362,7 +384,7 @@ function renderCheapList(result) {
     const ilvl = row.itemLevel ? `<span class="cheap-ilvl">物品等級 ${escapeHtml(String(row.itemLevel))}</span>` : "";
     parts.push(`<li class="cheap-row${row.skippedOutlier ? " skipped" : ""}">
       <span class="cheap-rank">${escapeHtml(String(row.rank))}</span>
-      <span class="cheap-main"><span class="cheap-price">${escapeHtml(row.priceText || "")}</span>${skip}<span class="cheap-meta">${equiv}${ilvl}</span></span>
+      <span class="cheap-price">${escapeHtml(row.priceText || "")}</span>${skip}<span class="cheap-meta">${equiv}${ilvl}</span>
     </li>`);
   });
   parts.push("</ol>");
@@ -774,6 +796,41 @@ window.measureOverlayLayout = function measureOverlayLayout() {
   const leftBox = left.getBoundingClientRect();
   const rightBox = right.getBoundingClientRect();
   const style = getComputedStyle(body);
+  const maxInputs = [...document.querySelectorAll("[data-mod-max]")];
+  const maxBoxOk = maxInputs.length > 0 && maxInputs.every((input) => {
+    const box = input.getBoundingClientRect();
+    const clipped = input.scrollWidth > input.clientWidth + 1;
+    return box.width >= 68 && box.right <= leftBox.right - 2 && box.left >= leftBox.left && !clipped;
+  });
+  const cheapHostEl = document.getElementById("cheap-host");
+  const cheapHead = cheapHostEl && cheapHostEl.querySelector(".cheap-head");
+  const cheapRow = cheapHostEl && cheapHostEl.querySelector(".cheap-row");
+  const hostBox = cheapHostEl && !cheapHostEl.hidden ? cheapHostEl.getBoundingClientRect() : null;
+  const headH = cheapHead ? cheapHead.getBoundingClientRect().height + 4 : 0;
+  const rowH = cheapRow ? Math.max(1, cheapRow.getBoundingClientRect().height) : 0;
+  const cheapFitRows = hostBox && rowH ? Math.floor((hostBox.height - headH) / rowH) : 0;
+  const compactHeroEl = document.querySelector(".sell-card.compact");
+  const compactHeroRow = compactHeroEl && compactHeroEl.querySelector(".sell-hero-row");
+  const compactHeroOneRow = !compactHeroEl || (
+    compactHeroEl.getBoundingClientRect().height <= 64 &&
+    compactHeroEl.scrollWidth <= compactHeroEl.clientWidth + 2 &&
+    (!compactHeroRow || compactHeroRow.scrollWidth <= compactHeroRow.clientWidth + 2)
+  );
+  const compactHeroMetrics = compactHeroEl
+    ? {
+        height: compactHeroEl.getBoundingClientRect().height,
+        scrollWidth: compactHeroEl.scrollWidth,
+        clientWidth: compactHeroEl.clientWidth,
+        rowScrollWidth: compactHeroRow ? compactHeroRow.scrollWidth : 0,
+        rowClientWidth: compactHeroRow ? compactHeroRow.clientWidth : 0,
+      }
+    : null;
+  const cheapVisibleRows = cheapHostEl
+    ? [...cheapHostEl.querySelectorAll(".cheap-row")].filter((row) => {
+        const box = row.getBoundingClientRect();
+        return hostBox && box.top >= hostBox.top - 1 && box.bottom <= hostBox.bottom + 1;
+      }).length
+    : 0;
   return {
     columns: style.gridTemplateColumns,
     left: { x: leftBox.x, y: leftBox.y, width: leftBox.width, height: leftBox.height, right: leftBox.right },
@@ -781,5 +838,12 @@ window.measureOverlayLayout = function measureOverlayLayout() {
     twoColumn: leftBox.right <= rightBox.x + 2 && leftBox.width >= 280 && rightBox.width >= 280 && Math.abs(leftBox.top - rightBox.top) <= 4,
     fontPx: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--font")) || 0,
     titleButtons: Boolean(document.getElementById("font-smaller") && document.getElementById("font-larger")),
+    maxBoxOk,
+    compactHero: Boolean(compactHeroEl),
+    compactHeroOneRow,
+    compactHeroMetrics,
+    cheapFitRows,
+    cheapVisibleRows,
+    cheapRowHeight: rowH,
   };
 };

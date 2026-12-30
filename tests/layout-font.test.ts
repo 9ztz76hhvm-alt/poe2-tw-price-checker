@@ -45,6 +45,11 @@ describe("浮窗兩欄與字體", () => {
     expect(overlayCss).not.toMatch(/grid-template-columns:\s*1fr\s*;/);
     expect(overlayCss).toMatch(/grid-template-columns:\s*minmax\(300px,\s*36%\)\s*minmax\(0,\s*1fr\)/);
     expect(overlayCss).toMatch(/\.left\s*\{[^}]*min-width:\s*300px/s);
+    expect(overlayCss).toMatch(/\.mod-row\s*\{[^}]*3\.3em\s+3\.3em/s);
+    expect(overlayCss).toMatch(/\.sell-card\.compact/);
+    expect(overlayCss).toMatch(/\.sell-card\.compact \.sell-hero-row\s*\{[^}]*flex-wrap:\s*nowrap/s);
+    expect(overlayCss).toMatch(/\.sell-card\.compact \.big \.skip-note\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(overlayCss).toMatch(/\.cheap-row\s*\{[^}]*flex-wrap:\s*nowrap/s);
     for (const area of [
       { width: 1024, height: 768 },
       { width: 1280, height: 720 },

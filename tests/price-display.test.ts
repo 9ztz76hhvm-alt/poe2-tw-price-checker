@@ -283,7 +283,7 @@ describe("畫面只顯示真實掛單價", () => {
     result.currencyPanel = panel;
     result.cheapList = buildCheapList(arranged.listings, panel, sell.ignoredOutliers);
     const text = await loadOverlay(result);
-    expect(text).toContain("最低 1 混沌石");
+    expect(text.includes("最低 1 混沌石") || (text.includes("最低賣") && text.includes("1 混沌石"))).toBe(true);
     expect(text).toContain("（疑似誤標，已略過）");
     expect(text).toContain("4 神聖石");
     expect(text).toContain("前 10 便宜");

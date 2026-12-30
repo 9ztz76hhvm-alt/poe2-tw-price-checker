@@ -1023,6 +1023,9 @@ async function captureWorkAreaScreenshots(dir: string): Promise<number> {
         searchMode: lastPriceResult?.filters?.searchMode || "",
         suggestedText: lastPriceResult?.sell?.suggestedText || "",
         cheapCount: lastPriceResult?.cheapList?.rows?.length || 0,
+        maxBoxOk: layout?.maxBoxOk || false,
+        cheapFitRows: layout?.cheapFitRows || 0,
+        cheapVisibleRows: layout?.cheapVisibleRows || 0,
       }, null, 2)}\n`,
     );
     if (!layout?.twoColumn) throw new Error(`浮窗在 ${tag} 不是左右兩欄`);
@@ -1034,6 +1037,23 @@ async function captureWorkAreaScreenshots(dir: string): Promise<number> {
     }
     if (String(overlayText).includes("最值錢的詞結果") && String(overlayText).includes("拿掉這條")) {
       throw new Error(`浮窗在 ${tag} 第一眼就展開了最值錢的詞結果`);
+    }
+    if (!layout?.maxBoxOk) throw new Error(`浮窗在 ${tag} 的上限欄被裁切`);
+    if (captureWorkArea && captureWorkArea.height <= 864 && !layout?.compactHero) {
+      throw new Error(`浮窗在 ${tag} 沒有改成精簡建議列`);
+    }
+    if (layout?.compactHero && !layout?.compactHeroOneRow) {
+      throw new Error(`浮窗在 ${tag} 的精簡建議列沒有完整排成一列`);
+    }
+    if (layout?.compactHero && (!String(overlayText).includes("第二低") || !String(overlayText).includes("已略過"))) {
+      throw new Error(`浮窗在 ${tag} 的精簡建議列缺少第二低或已略過`);
+    }
+    if (String(overlayText).includes("其他通貨最低")) {
+      throw new Error(`浮窗在 ${tag} 仍顯示其他通貨最低`);
+    }
+    const needFit = captureWorkArea && captureWorkArea.height >= 1080 ? 10 : 5;
+    if ((layout?.cheapFitRows || 0) < needFit) {
+      throw new Error(`浮窗在 ${tag} 的前 10 便宜只排得下 ${layout?.cheapFitRows || 0} 列，需要 ${needFit} 列`);
     }
     return 0;
   } catch (error) {
