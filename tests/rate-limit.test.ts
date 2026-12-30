@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRateLimitHeader, parseRateStateHeader } from "../src/shared/rate-limit";
+import { parseRateLimitHeader, parseRateStateHeader, RateLimiter } from "../src/shared/rate-limit";
 
 describe("台服流量限制標頭", () => {
   it("解析 search 規則", () => {
@@ -12,5 +12,11 @@ describe("台服流量限制標頭", () => {
     const state = parseRateStateHeader("1:10:0,1:60:0,1:300:0,1:21600:0");
     expect(state[0].hits).toBe(1);
     expect(state[0].activeTimeoutSec).toBe(0);
+  });
+
+  it("流量限制等待過久就停止，不讓畫面一直卡住", async () => {
+    const limiter = new RateLimiter();
+    limiter.noteRetryAfter(60);
+    await expect(limiter.waitTurn(20)).rejects.toThrow("交易站流量限制中");
   });
 });

@@ -56,18 +56,19 @@ export class RateLimiter {
     this.blockedUntil = Math.max(this.blockedUntil, Date.now() + Math.max(seconds, 1) * 1000);
   }
 
-  async waitTurn(): Promise<void> {
+  async waitTurn(maxWaitMs = 120000): Promise<void> {
+    const started = Date.now();
     for (;;) {
       const now = Date.now();
-      if (now < this.blockedUntil) {
-        await sleep(this.blockedUntil - now);
-        continue;
-      }
-      const waitMs = this.msUntilAllowed(now);
+      const blockedWait = now < this.blockedUntil ? this.blockedUntil - now : 0;
+      const waitMs = blockedWait > 0 ? blockedWait : this.msUntilAllowed(now);
       if (waitMs <= 0) {
         this.timestamps.push(Date.now());
         this.prune(Date.now());
         return;
+      }
+      if (now - started + waitMs > maxWaitMs) {
+        throw new Error("交易站流量限制中，請稍後再查。");
       }
       await sleep(waitMs);
     }

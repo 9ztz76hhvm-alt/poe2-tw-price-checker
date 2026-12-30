@@ -127,8 +127,8 @@ function createCurrencyWindow(): BrowserWindow {
 
 function createSettingsWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 580,
-    height: 900,
+    width: 520,
+    height: 520,
     show: false,
     autoHideMenuBar: true,
     title: "流亡黯道2台服查價 — 設定",
@@ -163,9 +163,23 @@ function showCurrencyPanel(): void {
 }
 
 async function refreshCurrencyPanel(force: boolean) {
-  const panel = await trade.getCurrencyPanel(settings.league, force);
-  currencyWindow?.webContents.send("currency:state", panel);
-  return panel;
+  try {
+    const panel = await trade.getCurrencyPanel(settings.league, force, undefined, (partial) => {
+      currencyWindow?.webContents.send("currency:state", partial);
+    });
+    currencyWindow?.webContents.send("currency:state", panel);
+    logLine("通貨比值已更新", { league: panel.league, rates: panel.rates.length });
+    return panel;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logLine("通貨比值讀取失敗", message);
+    const cached = trade.peekCurrencyPanel();
+    if (cached) {
+      currencyWindow?.webContents.send("currency:state", cached);
+      return cached;
+    }
+    throw error;
+  }
 }
 
 function hideOverlay(): void {

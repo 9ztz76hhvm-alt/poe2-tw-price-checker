@@ -12,6 +12,7 @@ let currentFilters = null;
 let currentSort = { view: "grouped", key: "price", dir: "asc" };
 let searchTimer = 0;
 let searchSeq = 0;
+let advancedOpen = false;
 
 openTradeBtn.addEventListener("click", () => {
   if (currentTradeUrl) window.poe2.openTrade(currentTradeUrl);
@@ -52,10 +53,9 @@ function renderResult(result, searching) {
   subtitleEl.textContent = `${result.league || ""} · ${item.baseType || item.itemClass || ""}`;
 
   const parts = [];
-  parts.push(
-    `<p class="muted">稀有度 ${escapeHtml(item.rarityText || "")}${item.itemLevel ? ` · 物品等級 ${item.itemLevel}` : ""}${item.corrupted ? " · 已汙染" : ""}</p>`,
-  );
-  parts.push(`<p class="status-line ${searching ? "muted" : "ok"}" id="search-status">${searching ? "正在依目前條件重查…" : "條件變更後會自動重查"}</p>`);
+  if (searching) {
+    parts.push(`<p class="status-line muted" id="search-status">正在依目前條件重查…</p>`);
+  }
 
   const currencyItem = item.rarity === "currency";
   if (currencyItem && result.exchange && result.exchange.length) {
@@ -77,11 +77,9 @@ function renderResult(result, searching) {
     parts.push(`<p class="muted">目前沒有符合的標價掛單。總筆數 ${result.total || 0}。</p>`);
   }
 
-  parts.push(renderFilters(item, currentFilters));
-  parts.push(renderSortBar(currentSort));
   parts.push(renderListings(result, currentSort));
 
-  if (result.exchange && result.exchange.length) {
+  if (currencyItem && result.exchange && result.exchange.length) {
     parts.push('<p class="muted">通貨交易所</p><ul class="notes">');
     for (const quote of result.exchange.slice(0, 5)) {
       parts.push(
@@ -91,23 +89,52 @@ function renderResult(result, searching) {
     parts.push("</ul>");
   }
 
-  if (result.querySummary && result.querySummary.length) {
-    parts.push('<ul class="summary">' + result.querySummary.map((line) => `<li>${escapeHtml(line)}</li>`).join("") + "</ul>");
-  }
-  if (result.notes && result.notes.length) {
-    parts.push('<ul class="notes">' + result.notes.map((line) => `<li>${escapeHtml(line)}</li>`).join("") + "</ul>");
-  }
+  parts.push(renderMods(currentFilters));
+  parts.push(renderAdvanced(item, currentFilters, currentSort, result));
 
   currentTradeUrl = result.tradeUrl || "";
   footerEl.hidden = !currentTradeUrl;
   contentEl.innerHTML = parts.join("");
   bindFilterEvents();
   bindSortEvents();
+  bindAdvancedEvents();
 }
 
-function renderFilters(item, filters) {
+function renderMods(filters) {
+  if (!filters?.mods?.length) return "";
+  const parts = ['<section class="section"><h2>詞綴</h2>'];
+  parts.push('<p class="hint">已預先勾選並填好範圍。取消或改數字後會自動重查。</p>');
+  filters.mods.forEach((mod, index) => {
+    parts.push(
+      `<div class="mod-row ${mod.unmatched ? "unmatched" : ""}" data-mod-index="${index}" data-mod-enabled="${mod.enabled ? "1" : "0"}">
+        <input type="checkbox" data-mod-enabled-input="${index}" ${mod.enabled ? "checked" : ""} ${mod.unmatched ? "disabled" : ""}/>
+        <span class="kind">${escapeHtml(mod.kindLabel)}</span>
+        <span>${escapeHtml(mod.text)}${mod.unmatched ? "（尚未對上）" : ""}</span>
+        <input type="number" data-mod-min="${index}" value="${mod.min ?? ""}" placeholder="下限" ${mod.unmatched ? "disabled" : ""}/>
+        <input type="number" data-mod-max="${index}" value="${mod.max ?? ""}" placeholder="上限" ${mod.unmatched ? "disabled" : ""}/>
+      </div>`,
+    );
+  });
+  parts.push("</section>");
+  return parts.join("");
+}
+
+function renderAdvanced(item, filters, sort, result) {
   if (!filters) return "";
-  const parts = ['<section class="section"><h2>搜尋條件</h2><div class="grid">'];
+  const parts = [`<details class="advanced" id="advanced" ${advancedOpen ? "open" : ""}><summary>進階</summary>`];
+  parts.push(
+    `<p class="muted">稀有度 ${escapeHtml(item.rarityText || "")}${item.itemLevel ? ` · 物品等級 ${item.itemLevel}` : ""}${item.corrupted ? " · 已汙染" : ""}</p>`,
+  );
+  if (item.rarity !== "currency" && result.exchange && result.exchange.length) {
+    parts.push('<p class="muted">通貨交易所</p><ul class="notes">');
+    for (const quote of result.exchange.slice(0, 5)) {
+      parts.push(
+        `<li>1 ${escapeHtml(quote.wantName)} ≈ ${formatAmount(quote.ratio)} ${escapeHtml(quote.haveName)}${quote.stock != null ? ` · 存量 ${quote.stock}` : ""}</li>`,
+      );
+    }
+    parts.push("</ul>");
+  }
+  parts.push('<section class="section"><h2>搜尋條件</h2><div class="grid">');
   parts.push(selectField("status", "掛單狀態", filters.status, [
     ["securable", "即刻購買"],
     ["available", "即刻購買以及面對面"],
@@ -151,23 +178,6 @@ function renderFilters(item, filters) {
   parts.push(`<label class="check"><input id="pseudoMode" type="checkbox" ${filters.pseudoMode ? "checked" : ""}/> 改用綜合屬性（總生命、總抗性）</label>`);
   parts.push("</div></section>");
 
-  if (filters.mods && filters.mods.length) {
-    parts.push('<section class="section"><h2>詞綴</h2>');
-    parts.push('<p class="hint">預設已勾選會影響價格的詞綴。取消勾選或改上下限後會重查。</p>');
-    filters.mods.forEach((mod, index) => {
-      parts.push(
-        `<div class="mod-row ${mod.unmatched ? "unmatched" : ""}" data-mod-index="${index}" data-mod-enabled="${mod.enabled ? "1" : "0"}">
-          <input type="checkbox" data-mod-enabled-input="${index}" ${mod.enabled ? "checked" : ""} ${mod.unmatched ? "disabled" : ""}/>
-          <span class="kind">${escapeHtml(mod.kindLabel)}</span>
-          <span>${escapeHtml(mod.text)}${mod.unmatched ? "（尚未對上）" : ""}</span>
-          <input type="number" data-mod-min="${index}" value="${mod.min ?? ""}" placeholder="下限" ${mod.unmatched ? "disabled" : ""}/>
-          <input type="number" data-mod-max="${index}" value="${mod.max ?? ""}" placeholder="上限" ${mod.unmatched ? "disabled" : ""}/>
-        </div>`,
-      );
-    });
-    parts.push("</section>");
-  }
-
   if (filters.pseudos && filters.pseudos.length) {
     parts.push('<section class="section"><h2>綜合屬性</h2>');
     filters.pseudos.forEach((row, index) => {
@@ -183,6 +193,15 @@ function renderFilters(item, filters) {
     });
     parts.push("</section>");
   }
+
+  parts.push(renderSortBar(sort));
+  if (result.querySummary && result.querySummary.length) {
+    parts.push('<ul class="summary">' + result.querySummary.map((line) => `<li>${escapeHtml(line)}</li>`).join("") + "</ul>");
+  }
+  if (result.notes && result.notes.length) {
+    parts.push('<ul class="notes">' + result.notes.map((line) => `<li>${escapeHtml(line)}</li>`).join("") + "</ul>");
+  }
+  parts.push("</details>");
   return parts.join("");
 }
 
@@ -241,6 +260,14 @@ function bindFilterEvents() {
   root.querySelectorAll("input, select").forEach((el) => {
     el.addEventListener("change", onFilterChanged);
     if (el.matches('input[type="number"]')) el.addEventListener("input", onFilterChanged);
+  });
+}
+
+function bindAdvancedEvents() {
+  const advanced = document.getElementById("advanced");
+  if (!advanced) return;
+  advanced.addEventListener("toggle", () => {
+    advancedOpen = advanced.open;
   });
 }
 
@@ -318,18 +345,27 @@ function readRange(key, current) {
   };
 }
 
+function ensureSearchStatus() {
+  let status = document.getElementById("search-status");
+  if (!status) {
+    status = document.createElement("p");
+    status.id = "search-status";
+    status.className = "status-line muted";
+    contentEl.prepend(status);
+  }
+  return status;
+}
+
 function scheduleResearch() {
   clearTimeout(searchTimer);
-  const status = document.getElementById("search-status");
-  if (status) status.textContent = "條件已改，稍候重查…";
+  ensureSearchStatus().textContent = "條件已改，稍候重查…";
   searchTimer = setTimeout(() => {
     const seq = ++searchSeq;
     window.poe2.research(currentFilters).then((result) => {
       if (seq !== searchSeq || !result) return;
       renderResult(result, false);
     }).catch((error) => {
-      const line = document.getElementById("search-status");
-      if (line) line.textContent = error && error.message ? error.message : "重查失敗";
+      ensureSearchStatus().textContent = error && error.message ? error.message : "重查失敗";
     });
   }, 500);
 }

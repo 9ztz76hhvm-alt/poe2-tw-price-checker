@@ -34,3 +34,13 @@ textarea { resize: vertical; }
 .row { display: flex; gap: 8px; margin-top: 8px; }
 button { padding: 7px 12px; cursor: pointer; }
 button:hover { border-color: var(--gold); }
+details.advanced {
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  padding: 10px 12px 14px;
+}
+details.advanced > summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-weight: 700;
+}

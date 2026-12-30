@@ -147,6 +147,22 @@ th.sortable { cursor: pointer; color: var(--gold); }
   color: var(--gold);
 }
 
+details.advanced {
+  border: 1px solid #3a2e22;
+  margin: 0 0 8px;
+  padding: 6px 8px 2px;
+}
+details.advanced > summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+details.advanced .section {
+  margin-top: 6px;
+}
+
 .footer {
   padding: 8px 12px 10px;
   border-top: 1px solid #3a2e22;

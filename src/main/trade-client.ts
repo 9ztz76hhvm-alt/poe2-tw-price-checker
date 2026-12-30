@@ -33,6 +33,7 @@ export class TradeClient {
   private catalog: Catalog | null = null;
   private leagues: TradeLeague[] = [];
   private currencyCache: { league: string; fetchedAt: number; panel: CurrencyPanel; fetchedIds: Set<string> } | null = null;
+  private currencyQueue: Promise<unknown> = Promise.resolve();
   private readonly searchLimit = new RateLimiter();
   private readonly fetchLimit = new RateLimiter();
   private readonly exchangeLimit = new RateLimiter();
@@ -170,7 +171,23 @@ export class TradeClient {
     return { url: tradeSearchHome(league), league };
   }
 
-  async getCurrencyPanel(league?: string, force = false, onlyIds?: string[]): Promise<CurrencyPanel> {
+  async getCurrencyPanel(
+    league?: string,
+    force = false,
+    onlyIds?: string[],
+    onProgress?: (panel: CurrencyPanel) => void,
+  ): Promise<CurrencyPanel> {
+    const run = this.currencyQueue.then(() => this.loadCurrencyPanel(league, force, onlyIds, onProgress));
+    this.currencyQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async loadCurrencyPanel(
+    league: string | undefined,
+    force: boolean,
+    onlyIds: string[] | undefined,
+    onProgress?: (panel: CurrencyPanel) => void,
+  ): Promise<CurrencyPanel> {
     await this.ensureData();
     const catalog = this.getCatalog();
     const settings = this.getSettings();
@@ -188,29 +205,35 @@ export class TradeClient {
     }
     const quotesByWant: Record<string, ExchangeQuote[]> = {};
     const previous = this.currencyCache?.league === resolved ? this.currencyCache.panel : undefined;
-    for (const id of wanted) {
-      quotesByWant[id] = await this.lookupExchange(resolved, id);
-    }
+    const fetchIds = [...new Set(["divine", "chaos", ...wanted])];
+    const fetchedIds = new Set(!force && previous ? this.currencyCache?.fetchedIds : []);
     if (previous) {
       for (const rate of previous.rates) {
-        if (!quotesByWant[rate.id] && rate.id !== "exalted") {
-          quotesByWant[rate.id] = rate.sampleRatio
-            ? [{
-                want: rate.id,
-                wantName: rate.name,
-                have: rate.sampleHave || "exalted",
-                haveName: rate.sampleHaveName || "崇高石",
-                ratio: rate.sampleRatio,
-                stock: rate.stock,
-                account: "",
-              }]
-            : [];
-        }
+        if (rate.id === "exalted") continue;
+        quotesByWant[rate.id] = rate.sampleRatio
+          ? [{
+              want: rate.id,
+              wantName: rate.name,
+              have: rate.sampleHave || "exalted",
+              haveName: rate.sampleHaveName || "崇高石",
+              ratio: rate.sampleRatio,
+              stock: rate.stock,
+              account: "",
+            }]
+          : [];
       }
     }
+    for (const id of fetchIds) {
+      quotesByWant[id] =
+        id === "divine" || id === "chaos"
+          ? await this.lookupExchange(resolved, id)
+          : await this.lookupExchangeAny(resolved, id);
+      fetchedIds.add(id);
+      const partial = buildCurrencyPanel(resolved, catalog, quotesByWant);
+      this.currencyCache = { league: resolved, fetchedAt: Date.now(), panel: partial, fetchedIds: new Set(fetchedIds) };
+      onProgress?.(partial);
+    }
     const panel = buildCurrencyPanel(resolved, catalog, quotesByWant);
-    const fetchedIds = new Set(!force && previous ? this.currencyCache?.fetchedIds : []);
-    for (const id of wanted) fetchedIds.add(id);
     this.currencyCache = { league: resolved, fetchedAt: Date.now(), panel, fetchedIds };
     return panel;
   }
@@ -230,28 +253,33 @@ export class TradeClient {
   }
 
   private async lookupExchange(league: string, wantId: string): Promise<ExchangeQuote[]> {
+    const have = wantId === "exalted" ? ["divine"] : ["exalted"];
+    const primary = await this.lookupExchangeHave(league, wantId, have);
+    if (primary.length) return primary.slice(0, 5);
+    return this.lookupExchangeAny(league, wantId);
+  }
+
+  private async lookupExchangeAny(league: string, wantId: string): Promise<ExchangeQuote[]> {
+    return this.lookupExchangeHave(league, wantId, []);
+  }
+
+  private async lookupExchangeHave(league: string, wantId: string, have: string[]): Promise<ExchangeQuote[]> {
     const catalog = this.getCatalog();
-    const have = wantId === "exalted" ? "divine" : "exalted";
-    const statuses = ["any", "online"] as const;
-    for (const status of statuses) {
-      const body = {
-        query: {
-          status: { option: status },
-          have: [have],
-          want: [wantId],
-        },
-        sort: { have: "asc" },
-        engine: "new",
-      };
-      const json = await this.postJson(
-        `/api/trade2/exchange/poe2/${encodeURIComponent(league)}`,
-        body,
-        this.exchangeLimit,
-      );
-      const quotes = quotesFromExchange(json.result, catalog, wantId).slice(0, 5);
-      if (quotes.length) return quotes;
-    }
-    return [];
+    const body = {
+      query: {
+        status: { option: "any" },
+        have,
+        want: [wantId],
+      },
+      sort: { have: "asc" },
+      engine: "new",
+    };
+    const json = await this.postJson(
+      `/api/trade2/exchange/poe2/${encodeURIComponent(league)}`,
+      body,
+      this.exchangeLimit,
+    );
+    return quotesFromExchange(json.result, catalog, wantId).filter((quote) => quote.have !== wantId);
   }
 
   private async search(league: string, body: Record<string, unknown>) {

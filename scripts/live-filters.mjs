@@ -80,6 +80,10 @@ const panel = await client.getCurrencyPanel(settings.league, false);
 console.log("currency panel", panel.fetchedAt, panel.rates.filter((rate) => !rate.missing).map((rate) => `${rate.id}:${rate.exaltedPerUnit}`));
 assert(panel.source === "trade2-exchange", "currency panel source is not trade2 exchange");
 assert(panel.rates.some((rate) => rate.id === "divine" || rate.id === "chaos"), "currency panel missing main currencies");
+assert(
+  panel.rates.some((rate) => ["regal", "alch", "vaal", "gcp", "mirror", "fracturing-orb", "artificers"].includes(rate.id) && !rate.missing),
+  "currency panel did not convert non-exalted exchange quotes",
+);
 
 const tradeUrl = await client.searchForTradeUrl(readFileSync(new URL("../tests/fixtures/unique-ring.txt", import.meta.url), "utf8"));
 assert(tradeUrl.url.startsWith("https://pathofexile.tw/trade2/search/poe2/"), "trade hotkey url is not Taiwan");

@@ -16,12 +16,59 @@ export function emptyCurrencyPanel(league: string, catalog?: Catalog): CurrencyP
   };
 }
 
+export function quoteExaltedValue(quote: ExchangeQuote, rates: Map<string, number>): number | undefined {
+  if (!quote || quote.have === quote.want) return undefined;
+  if (!Number.isFinite(quote.ratio) || quote.ratio <= 0) return undefined;
+  if (quote.have === "exalted") return quote.ratio;
+  const haveRate = rates.get(quote.have);
+  if (haveRate == null || !Number.isFinite(haveRate) || haveRate <= 0) return undefined;
+  return quote.ratio * haveRate;
+}
+
+export function bestConvertedQuote(
+  wantId: string,
+  quotes: ExchangeQuote[],
+  rates: Map<string, number>,
+): { quote: ExchangeQuote; exaltedPerUnit: number } | undefined {
+  let best: { quote: ExchangeQuote; exaltedPerUnit: number } | undefined;
+  for (const quote of quotes) {
+    if (quote.want !== wantId) continue;
+    const exaltedPerUnit = quoteExaltedValue(quote, rates);
+    if (exaltedPerUnit == null || !Number.isFinite(exaltedPerUnit) || exaltedPerUnit <= 0) continue;
+    if (!best || exaltedPerUnit < best.exaltedPerUnit) best = { quote, exaltedPerUnit };
+  }
+  return best;
+}
+
 export function rateFromQuotes(wantId: string, quotes: ExchangeQuote[]): number | undefined {
-  const best = quotes.find((quote) => quote.want === wantId && quote.have === "exalted") || quotes[0];
-  if (!best || !Number.isFinite(best.ratio) || best.ratio <= 0) return undefined;
-  if (best.have === "exalted") return best.ratio;
-  if (best.want === "exalted" && best.have === wantId) return 1 / best.ratio;
-  return undefined;
+  return bestConvertedQuote(wantId, quotes, new Map([["exalted", 1]]))?.exaltedPerUnit;
+}
+
+function resolveRates(quotesByWant: Record<string, ExchangeQuote[]>): Map<string, { quote?: ExchangeQuote; exaltedPerUnit: number }> {
+  const known = new Map<string, number>([["exalted", 1]]);
+  const resolved = new Map<string, { quote?: ExchangeQuote; exaltedPerUnit: number }>([
+    ["exalted", { exaltedPerUnit: 1 }],
+  ]);
+
+  const absorb = (id: string) => {
+    if (resolved.has(id)) return false;
+    const best = bestConvertedQuote(id, quotesByWant[id] || [], known);
+    if (!best) return false;
+    known.set(id, best.exaltedPerUnit);
+    resolved.set(id, best);
+    return true;
+  };
+
+  absorb("divine");
+  absorb("chaos");
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const id of COMMON_CURRENCY_IDS) {
+      if (absorb(id)) changed = true;
+    }
+  }
+  return resolved;
 }
 
 export function buildCurrencyPanel(
@@ -31,10 +78,9 @@ export function buildCurrencyPanel(
   fetchedAt = new Date().toISOString(),
 ): CurrencyPanel {
   const exaltedName = catalog.currencyNameById.get("exalted") || "崇高石";
-  const divineQuotes = quotesByWant.divine || [];
-  const chaosQuotes = quotesByWant.chaos || [];
-  const divineInExalted = rateFromQuotes("divine", divineQuotes);
-  const chaosInExalted = rateFromQuotes("chaos", chaosQuotes);
+  const resolved = resolveRates(quotesByWant);
+  const divineInExalted = resolved.get("divine")?.exaltedPerUnit;
+  const chaosInExalted = resolved.get("chaos")?.exaltedPerUnit;
 
   const rates: CurrencyRate[] = COMMON_CURRENCY_IDS.map((id) => {
     const name = catalog.currencyNameById.get(id) || id;
@@ -47,19 +93,18 @@ export function buildCurrencyPanel(
         chaosPerUnit: chaosInExalted ? 1 / chaosInExalted : undefined,
       };
     }
-    const quotes = quotesByWant[id] || [];
-    const exaltedPerUnit = rateFromQuotes(id, quotes);
-    const best = quotes[0];
+    const best = resolved.get(id);
+    const exaltedPerUnit = best?.exaltedPerUnit;
     return {
       id,
       name,
       exaltedPerUnit,
       divinePerUnit: exaltedPerUnit != null && divineInExalted ? exaltedPerUnit / divineInExalted : undefined,
       chaosPerUnit: exaltedPerUnit != null && chaosInExalted ? exaltedPerUnit / chaosInExalted : undefined,
-      sampleHave: best?.have,
-      sampleHaveName: best?.haveName,
-      sampleRatio: best?.ratio,
-      stock: best?.stock,
+      sampleHave: best?.quote?.have,
+      sampleHaveName: best?.quote?.haveName,
+      sampleRatio: best?.quote?.ratio,
+      stock: best?.quote?.stock,
       missing: exaltedPerUnit == null,
     };
   });
