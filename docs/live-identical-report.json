@@ -38,7 +38,7 @@
     "relaxed": false,
     "appTotal": 5,
     "officialTotal": 5,
-    "sameBaseTotal": 7571,
+    "sameBaseTotal": 7572,
     "unmatchedMods": [],
     "appLowest": "1 混沌石",
     "appLowestEquivalent": "≈ 0.06 神聖石",
@@ -157,41 +157,47 @@
   },
   {
     "name": "live-rare-ring",
-    "item": "咒縛 指套",
+    "item": "魔域 之眼",
     "enabledMods": [
       {
-        "text": "增加13%找到的物品稀有度",
-        "min": 13,
+        "text": "增加14%找到的物品稀有度",
+        "min": 14,
         "max": null,
         "rangeAverage": false
       },
       {
-        "text": "攻擊附加1至31閃電傷害",
-        "min": 16,
+        "text": "攻擊附加3至7物理傷害",
+        "min": 5,
         "max": null,
         "rangeAverage": true
       },
       {
-        "text": "+147最大魔力",
-        "min": 147,
+        "text": "攻擊附加1至13閃電傷害",
+        "min": 7,
+        "max": null,
+        "rangeAverage": true
+      },
+      {
+        "text": "+153最大魔力",
+        "min": 153,
         "max": null,
         "rangeAverage": false
       },
       {
-        "text": "+13點全部能力值",
-        "min": 13,
+        "text": "+23點力量",
+        "min": 23,
         "max": null,
         "rangeAverage": false
       },
       {
-        "text": "+21%閃電抗性",
-        "min": 21,
+        "text": "8.1每秒生命回復",
+        "min": 8.1,
         "max": null,
         "rangeAverage": false
       },
       {
-        "text": "增加51%魔力回復率",
-        "min": 51,
+        "text": "以7.8%物理攻擊傷害偷取生命",
+        "min": 7.8,
         "max": null,
         "rangeAverage": false
       }
@@ -200,7 +206,7 @@
     "relaxed": false,
     "appTotal": 1,
     "officialTotal": 1,
-    "sameBaseTotal": 7570,
+    "sameBaseTotal": 7571,
     "unmatchedMods": [],
     "appLowest": "1 機會石",
     "appLowestEquivalent": "",
@@ -217,38 +223,56 @@
   },
   {
     "name": "live-rare-bow",
-    "item": "精魂 渴望",
+    "item": "亡體 利眼",
     "enabledMods": [
       {
-        "text": "附加15至20冰冷傷害",
-        "min": 17.5,
+        "text": "增加30%物理傷害",
+        "min": 30,
+        "max": null,
+        "rangeAverage": false
+      },
+      {
+        "text": "命定: 增加40%完全破甲的效果",
+        "min": 40,
+        "max": null,
+        "rangeAverage": false
+      },
+      {
+        "text": "附加8至13物理傷害",
+        "min": 10.5,
         "max": null,
         "rangeAverage": true
       },
       {
-        "text": "增加18%攻擊速度",
-        "min": 18,
+        "text": "附加11至18火焰傷害",
+        "min": 14.5,
+        "max": null,
+        "rangeAverage": true
+      },
+      {
+        "text": "附加2至27閃電傷害",
+        "min": 14.5,
+        "max": null,
+        "rangeAverage": true
+      },
+      {
+        "text": "增加9%攻擊速度",
+        "min": 9,
         "max": null,
         "rangeAverage": false
       },
       {
-        "text": "+19點敏捷",
-        "min": 19,
-        "max": null,
-        "rangeAverage": false
-      },
-      {
-        "text": "增加33%暴擊率",
-        "min": 33,
+        "text": "每擊中一名敵人，獲得2生命",
+        "min": 2,
         "max": null,
         "rangeAverage": false
       }
     ],
-    "usedStatCount": 5,
+    "usedStatCount": 7,
     "relaxed": false,
     "appTotal": 0,
     "officialTotal": 0,
-    "sameBaseTotal": 33,
+    "sameBaseTotal": 16,
     "unmatchedMods": [],
     "appLowest": "",
     "appLowestEquivalent": "",
@@ -265,35 +289,35 @@
   },
   {
     "name": "live-rare-amulet",
-    "item": "疫源 護頸索",
+    "item": "毀滅 寶符",
     "enabledMods": [
       {
-        "text": "3每秒生命回復",
-        "min": 3,
+        "text": "3.6每秒生命回復",
+        "min": 3.6,
         "max": null,
         "rangeAverage": false
       },
       {
-        "text": "增加41%法術傷害",
-        "min": 41,
+        "text": "增加32%閃避值",
+        "min": 32,
         "max": null,
         "rangeAverage": false
       },
       {
-        "text": "+321命中值",
-        "min": 321,
+        "text": "+127最大生命",
+        "min": 127,
         "max": null,
         "rangeAverage": false
       },
       {
-        "text": "26.8每秒生命回復",
-        "min": 26.8,
+        "text": "增加13%找到的物品稀有度",
+        "min": 13,
         "max": null,
         "rangeAverage": false
       },
       {
-        "text": "承受的19%傷害補償為生命",
-        "min": 19,
+        "text": "+8點智慧",
+        "min": 8,
         "max": null,
         "rangeAverage": false
       }
@@ -302,7 +326,7 @@
     "relaxed": false,
     "appTotal": 1,
     "officialTotal": 1,
-    "sameBaseTotal": 3405,
+    "sameBaseTotal": 3406,
     "unmatchedMods": [],
     "appLowest": "1 機會石",
     "appLowestEquivalent": "",

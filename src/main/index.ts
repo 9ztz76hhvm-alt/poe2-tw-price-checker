@@ -25,6 +25,7 @@ import { escapeHtml, sellSpeechHtml } from "../shared/price-display";
 import { relaxChangeList } from "../shared/sell";
 import { groupAndSortListings, normalizeSort } from "../shared/sort";
 import type { AppSettings, PriceCheckResult, SearchFilters, SearchMode, SortPreference } from "../shared/types";
+import { shouldDeferUpdateInstall } from "../shared/update-guard";
 import { titleLooksLikeGame } from "../shared/window-title";
 import { logDirectory, logFilePath, logLine } from "./log";
 import { loadSettings, saveSettings } from "./settings";
@@ -67,6 +68,8 @@ let lastTradeOpenError = "";
 let lastRelaxed = false;
 let lastRelaxChanges: string[] = [];
 let mascotHovering = false;
+let lastGameForegroundAt = 0;
+let gameForegroundProbe: Promise<boolean> | null = null;
 
 const isDevLinux = process.platform !== "win32";
 const smokeMode = process.argv.includes("--smoke-test") || process.env.POE2_SMOKE_TEST === "1";
@@ -756,7 +759,14 @@ function onUpdateState(state: UpdateState): void {
 async function gameIsForeground(): Promise<boolean> {
   if (process.platform !== "win32") return false;
   const foreground = await getForegroundWindowInfo();
-  return Boolean(foreground.readable && titleLooksLikeGame(foreground.title, settings.gameTitleHints));
+  const game = Boolean(foreground.readable && titleLooksLikeGame(foreground.title, settings.gameTitleHints));
+  if (game) lastGameForegroundAt = Date.now();
+  return game;
+}
+
+function probeGameForeground(): Promise<boolean> {
+  gameForegroundProbe = gameIsForeground();
+  return gameForegroundProbe;
 }
 
 function setupIpc(): void {
@@ -805,6 +815,7 @@ function setupIpc(): void {
   ipcMain.on("mascot:interactive", (_event, interactive: boolean) => {
     if (!mascot || mascot.isDestroyed()) return;
     mascot.setIgnoreMouseEvents(!interactive, { forward: true });
+    if (interactive) void probeGameForeground();
   });
   ipcMain.on("mascot:open-overlay", () => {
     if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
@@ -815,9 +826,13 @@ function setupIpc(): void {
   });
   ipcMain.on("mascot:hover", (_event, hovering: boolean) => {
     mascotHovering = Boolean(hovering);
+    if (hovering) void probeGameForeground();
   });
   ipcMain.handle("update:install", async () => {
-    if (await gameIsForeground()) {
+    if (gameForegroundProbe) await gameForegroundProbe;
+    const gameNow = await gameIsForeground();
+    if (shouldDeferUpdateInstall(gameNow, lastGameForegroundAt, Date.now())) {
+      logLine("遊戲進行中，延後安裝更新");
       notify("先不要更新", "遊戲還在前景。關掉遊戲或等你離開後，再重新啟動就會更新。");
       return false;
     }

@@ -151,7 +151,7 @@ function setupInstalledUpdater(): void {
 async function checkPortableRelease(): Promise<UpdateState> {
   try {
     setState({ status: "checking", message: "正在查看有沒有新版本…" });
-    const response = await fetch(UPDATE_RELEASES_API, {
+    const response = await fetch(portableReleasesApi(), {
       headers: { Accept: "application/vnd.github+json", "User-Agent": "Poe2TwPriceCheck" },
       signal: AbortSignal.timeout(15000),
     });
@@ -174,6 +174,12 @@ async function checkPortableRelease(): Promise<UpdateState> {
     setState({ status: "error", message: "這次沒查到新版本，稍後再試。" });
   }
   return currentUpdateState();
+}
+
+function portableReleasesApi(): string {
+  const override = process.env.POE2_UPDATE_RELEASES_API || "";
+  if (/^http:\/\/127\.0\.0\.1(?::\d+)?\//.test(override)) return override;
+  return UPDATE_RELEASES_API;
 }
 
 function compareVersions(left: string, right: string): number {
