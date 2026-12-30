@@ -165,25 +165,30 @@ button.relax-btn { background: #6a5334; color: var(--gold); }
   flex-wrap: wrap;
   gap: 8px;
 }
-.tool-row button, .watch-form button {
-  padding: 6px 10px;
+.tool-row button.small-btn {
+  padding: 3px 8px;
+  font-size: calc(var(--font) * 0.82);
   cursor: pointer;
 }
-.valuable-panel, .watch-form {
+.undercut-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(var(--font) * 0.82);
+  color: var(--muted);
+}
+.valuable-panel {
   margin-top: 8px;
-  padding: 8px 10px;
+  padding: 6px 10px;
   border: 1px solid #3a2e22;
   border-radius: 6px;
 }
+.valuable-panel > summary {
+  cursor: pointer;
+  color: var(--gold);
+}
 .valuable-row { margin: 6px 0; }
 .valuable-row.win { color: var(--gold); font-weight: 700; }
-.watch-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: end;
-}
-.watch-form input, .watch-form select { width: auto; min-width: 88px; }
 
 .results {
   flex: 1 1 auto;

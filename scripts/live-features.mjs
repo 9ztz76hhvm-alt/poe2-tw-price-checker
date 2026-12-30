@@ -7,7 +7,8 @@ const require = createRequire(import.meta.url);
 const { TradeClient } = require("../dist/main/trade-client.js");
 const { DEFAULT_SETTINGS } = require("../dist/shared/defaults.js");
 const { checkedMods, filtersWithoutMod, rankValuableMods, valuableSummary } = require("../dist/shared/valuable.js");
-const { defaultWatchTarget, listingAtOrBelowTarget, unseenWatchHits } = require("../dist/shared/watches.js");
+const { listingCheaperThanListed, sellWatchAlertText, unseenWatchHits } = require("../dist/shared/watches.js");
+const { undercutPrice } = require("../dist/shared/sell.js");
 
 const settings = { ...DEFAULT_SETTINGS };
 const client = new TradeClient(mkdtempSync(join(tmpdir(), "poe2-tw-features-")), () => settings);
@@ -51,13 +52,18 @@ const ranked = rankValuableMods(
 const summary = valuableSummary(ranked);
 console.log("valuable summary:", summary);
 
-const target = defaultWatchTarget(rare.sell?.lowestAmount, rare.sell?.headlineCurrency, rare.sell?.headlineCurrencyName);
+const listed = {
+  amount: rare.sell?.suggestedAmount,
+  currency: rare.sell?.suggestedCurrency,
+  currencyName: rare.sell?.suggestedCurrencyName,
+};
 const saved = await client.searchSaved(rareText, rare.filters, rare.league);
-const hits = unseenWatchHits(saved.listings, { targetAmount: target.amount, targetCurrency: target.currency, seenIds: [] }, saved.currencyPanel);
+const hits = unseenWatchHits(saved.listings, { kind: "sell", targetAmount: listed.amount, targetCurrency: listed.currency, seenIds: [] }, saved.currencyPanel);
 const comparable = saved.listings.filter((listing) =>
-  listingAtOrBelowTarget(listing, target.amount, target.currency, saved.currencyPanel),
+  listingCheaperThanListed(listing, listed.amount, listed.currency, saved.currencyPanel),
 );
-console.log("watch target:", target, "matches:", comparable.length, "unseen:", hits.length);
+console.log("sell watch listed:", listed, "cheaper:", comparable.length, "unseen:", hits.length);
+if (hits[0]) console.log("sell alert:", sellWatchAlertText(hits[0], undercutPrice(hits[0].amount)));
 
 const report = {
   league: rare.league,
@@ -65,7 +71,7 @@ const report = {
   baselineLowest: rare.sell?.lowestText || "",
   valuable: ranked,
   summary,
-  watchTarget: target,
+  listed,
   watchMatches: comparable.map((listing) => ({
     id: listing.id,
     amount: listing.amount,

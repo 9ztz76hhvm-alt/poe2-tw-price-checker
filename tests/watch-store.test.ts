@@ -10,7 +10,8 @@ describe("提醒清單保存", () => {
     const dir = mkdtempSync(join(tmpdir(), "poe2-watches-"));
     const watch = {
       id: "w1",
-      createdAt: "2026-12-30T00:00:00.000Z",
+      kind: "sell",
+      createdAt: new Date().toISOString(),
       itemText: "戒指",
       itemName: "金光戒指",
       league: "瓦爾克拉斯征服者",

@@ -144,6 +144,7 @@ async function loadOverlay(result: PriceCheckResult) {
     getValuableCache: async () => null,
     onValuableProgress: () => undefined,
     addWatch: async () => undefined,
+    addSellWatch: async () => undefined,
     openWatchList: () => undefined,
   };
   window.eval(readFileSync(join(rendererDir, "font.js"), "utf8"));
@@ -201,7 +202,10 @@ describe("畫面只顯示真實掛單價", () => {
     expect(text).toContain("最低 10");
     expect(text).toContain("第二低 15");
     expect(text).toContain("3 位賣家");
-    expect(text).toContain("市場最低價");
+    expect(text).toContain("最低賣");
+    expect(text).toContain("建議掛");
+    expect(text).toContain("複製");
+    expect(text).not.toContain("加入提醒");
     assertNoMedianWords(text);
     assertNoMedianWords(document.body.innerHTML);
   });

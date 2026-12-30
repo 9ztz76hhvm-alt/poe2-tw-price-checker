@@ -9,15 +9,15 @@ function render(state) {
     ? file.pausedReason
     : `目前 ${file.watches.length} 筆提醒，每 ${file.intervalMin || 5} 分鐘檢查一次。`;
   if (!file.watches.length) {
-    listEl.innerHTML = `<p class="hint">還沒有提醒。查價後在浮窗按「加入提醒」。</p>`;
+    listEl.innerHTML = `<p class="hint">還沒有提醒。複製建議價後可開被削價提醒，或在上面加買入目標。</p>`;
     return;
   }
   listEl.innerHTML = file.watches.map((watch) => `
     <article class="watch" data-id="${escapeHtml(watch.id)}">
       <h2>${escapeHtml(watch.itemName)}</h2>
-      <p class="meta">台服 · ${escapeHtml(watch.league)} · ${watch.paused ? "已暫停" : "檢查中"}</p>
+      <p class="meta">台服 · ${escapeHtml(watch.league)} · ${watch.kind === "sell" ? "被削價" : "買入"} · ${watch.paused ? "已暫停" : "檢查中"} · 24 小時內有效</p>
       <div class="row">
-        <label>目標價 <input data-amount type="number" min="0.01" step="0.01" value="${watch.targetAmount}" /></label>
+        <label>${watch.kind === "sell" ? "我掛的價" : "目標價"} <input data-amount type="number" min="0.01" step="0.01" value="${watch.targetAmount}" /></label>
         <label>通貨
           <select data-currency>
             ${currencyOptions(watch.targetCurrency)}
@@ -25,7 +25,7 @@ function render(state) {
         </label>
       </div>
       <p class="meta">${watch.lastCheckedAt ? `上次檢查 ${new Date(watch.lastCheckedAt).toLocaleString("zh-TW")}` : "還沒檢查"}</p>
-      ${watch.lastHitText ? `<p>最近降價：${escapeHtml(watch.lastHitText)}</p>` : ""}
+      ${watch.lastHitText ? `<p>${escapeHtml(watch.lastHitText)}</p>` : ""}
       ${watch.lastError ? `<p class="hint">${escapeHtml(watch.lastError)}</p>` : ""}
       <div class="row">
         <button type="button" data-save>儲存</button>
@@ -60,6 +60,17 @@ function currencyOptions(selected) {
   ].map(([id, name]) => `<option value="${id}" ${selected === id ? "selected" : ""}>${name}</option>`).join("");
 }
 
+document.getElementById("buy-save").addEventListener("click", async () => {
+  const amount = Number(document.getElementById("buy-amount").value);
+  const currency = document.getElementById("buy-currency").value;
+  const currencyName = document.getElementById("buy-currency").selectedOptions[0].textContent;
+  try {
+    await window.poe2.addWatch({ kind: "buy", amount, currency, currencyName });
+    render(await window.poe2.getWatches());
+  } catch (error) {
+    statusEl.textContent = error && error.message ? error.message : String(error);
+  }
+});
 document.getElementById("save-interval").addEventListener("click", async () => {
   render(await window.poe2.setWatchInterval(Number(intervalEl.value)));
 });

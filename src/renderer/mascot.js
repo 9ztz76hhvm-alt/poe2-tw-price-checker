@@ -74,6 +74,19 @@ function bindActions() {
       if (button.dataset.copy) {
         await window.poe2.copyText(button.dataset.copy);
         button.textContent = "已複製";
+        if (!actionsEl.querySelector("[data-undercut]")) {
+          actionsEl.insertAdjacentHTML("beforeend", `<button type="button" data-undercut="1">被削價提醒我</button>`);
+          bindActions();
+        }
+      } else if (button.dataset.undercut) {
+        button.disabled = true;
+        try {
+          await window.poe2.addSellWatch();
+          button.textContent = "已提醒";
+        } catch (error) {
+          button.disabled = false;
+          button.textContent = "被削價提醒我";
+        }
       } else if (button.dataset.mode) {
         window.poe2.setSearchMode(button.dataset.mode);
       } else if (button.dataset.relax) {

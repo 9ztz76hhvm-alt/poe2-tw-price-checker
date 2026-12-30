@@ -67,6 +67,7 @@ export interface SmokeContext {
   getSettings: () => AppSettings;
   runValuable: () => Promise<{ rows?: Array<{ explanation?: string }>; summary?: string }>;
   addWatch: () => Promise<{ id?: string; targetAmount?: number }>;
+  addSellWatch: () => Promise<{ id?: string; kind?: string; targetAmount?: number }>;
   getWatches: () => { watches?: unknown[] };
   showWatchList: () => void;
   getWatchWindow: () => BrowserWindow | null;
@@ -505,8 +506,10 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     const toolText = overlayForTools && !overlayForTools.isDestroyed()
       ? String(await overlayForTools.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
       : "";
-    if (!toolText.includes("最值錢的詞") || !toolText.includes("加入提醒") || !toolText.includes("提醒清單")) {
-      report.errors.push("浮窗沒有最值錢的詞、加入提醒或提醒清單");
+    if (!toolText.includes("最值錢的詞") || !toolText.includes("最低賣") || !toolText.includes("建議掛") || !toolText.includes("複製")) {
+      report.errors.push("浮窗第一眼沒有最低賣、建議掛、複製或最值錢的詞");
+    } else if (toolText.includes("加入提醒") || toolText.includes("提醒清單")) {
+      report.errors.push("主畫面出現了加入提醒或提醒清單");
     } else {
       try {
         const valuable = await Promise.race([
@@ -521,20 +524,26 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
         report.errors.push(error instanceof Error ? error.message : String(error));
       }
       try {
-        const watch = await ctx.addWatch();
+        await overlayForTools?.webContents.executeJavaScript(`document.getElementById("copy-suggest")?.click()`);
+        await delay(200);
+        const afterCopy = overlayForTools && !overlayForTools.isDestroyed()
+          ? String(await overlayForTools.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+          : "";
+        if (!afterCopy.includes("被削價提醒我")) report.errors.push("複製建議價後沒有出現被削價提醒我");
+        const watch = await ctx.addSellWatch();
         ctx.showWatchList();
         await delay(400);
         const watchWin = ctx.getWatchWindow();
         const watchText = watchWin && !watchWin.isDestroyed()
           ? String(await watchWin.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
           : "";
-        report.watchOk = Boolean(watch?.id && (ctx.getWatches().watches || []).length > 0 && watchText.includes("提醒清單"));
-        if (!report.watchOk) report.errors.push("加入提醒後清單沒有出現這筆提醒");
+        report.watchOk = Boolean(watch?.id && watch.kind === "sell" && (ctx.getWatches().watches || []).length > 0 && watchText.includes("提醒清單") && watchText.includes("被削價"));
+        if (!report.watchOk) report.errors.push("被削價提醒沒有出現在提醒清單");
       } catch (error) {
         report.errors.push(error instanceof Error ? error.message : String(error));
       }
     }
-    report.toastOk = ctx.showToast("降價提醒", "煙霧測試：1 混沌石，賣家 測試");
+    report.toastOk = ctx.showToast("被削價提醒", "有人掛 12 混沌石了，建議改成 11");
     if (!report.toastOk) report.errors.push("系統通知沒有顯示");
 
     const result = ctx.getLastResult();

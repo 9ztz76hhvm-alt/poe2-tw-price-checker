@@ -9,7 +9,22 @@
   </head>
   <body>
     <h1>提醒清單</h1>
-    <p class="lead">只查台服交易站。預設每 5 分鐘看一次，最少 3 分鐘，最多 10 筆。交易站出錯時會先暫停。</p>
+    <p class="lead">只查台服交易站。被削價提醒會在複製建議價後開啟。這裡也可以手動加買入目標。預設每 5 分鐘看一次，最少 3 分鐘，最多 10 筆，24 小時後自動結束。交易站出錯時會先暫停。</p>
+    <div class="watch">
+      <h2>手動買入提醒</h2>
+      <p class="meta">用目前查價的同一組條件。沒有查過物品時不能新增。</p>
+      <div class="row">
+        <label>目標價 <input id="buy-amount" type="number" min="0.01" step="0.01" value="1" /></label>
+        <label>通貨
+          <select id="buy-currency">
+            <option value="exalted">崇高石</option>
+            <option value="chaos" selected>混沌石</option>
+            <option value="divine">神聖石</option>
+          </select>
+        </label>
+        <button id="buy-save" type="button">加入買入提醒</button>
+      </div>
+    </div>
     <p id="status" class="hint">尚未讀取</p>
     <label>檢查間隔（分鐘）
       <input id="interval" type="number" min="3" value="5" />

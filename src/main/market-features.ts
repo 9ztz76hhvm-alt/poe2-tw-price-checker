@@ -12,11 +12,16 @@ import {
   clampWatchIntervalMin,
   defaultWatchTarget,
   matchingListingIds,
+  sellWatchAlertText,
   staggerDelayMs,
   unseenWatchHits,
+  watchExpired,
+  watchExpiryIso,
   type PriceWatch,
   type WatchHit,
+  type WatchKind,
 } from "../shared/watches";
+import { undercutPrice } from "../shared/sell";
 import type { PriceCheckResult, SearchFilters } from "../shared/types";
 import { logLine } from "./log";
 import type { TradeClient } from "./trade-client";
@@ -67,6 +72,7 @@ export class MarketFeatures {
     this.valuableCache = loadValuableCache(this.deps.userData());
     this.watches = loadWatches(this.deps.userData());
     this.watches.intervalMin = clampWatchIntervalMin(this.watches.intervalMin);
+    this.dropExpired();
     if (!this.deps.smokeMode && !this.deps.captureMode) this.schedulePoll(8_000);
   }
 
@@ -168,27 +174,47 @@ export class MarketFeatures {
     }
   }
 
-  async addWatch(input?: { amount?: number; currency?: string; currencyName?: string }): Promise<PriceWatch> {
+  async addSellWatch(): Promise<PriceWatch> {
+    const result = this.deps.lastResult();
+    const amount = Number(result?.sell?.suggestedAmount);
+    const currency = result?.sell?.suggestedCurrency || "";
+    const currencyName = result?.sell?.suggestedCurrencyName || currency;
+    if (!Number.isFinite(amount) || amount <= 0 || !currency) throw new Error("還沒有可複製的建議價。");
+    return this.addWatch({ kind: "sell", amount, currency, currencyName });
+  }
+
+  async addWatch(input?: { kind?: WatchKind; amount?: number; currency?: string; currencyName?: string }): Promise<PriceWatch> {
     const result = this.deps.lastResult();
     const text = this.deps.lastItemText();
     if (!result || !text) throw new Error("請先查一件物品，再加入提醒。");
+    this.dropExpired();
     if (this.watches.watches.length >= WATCH_LIMIT) throw new Error(`最多只能同時提醒 ${WATCH_LIMIT} 件物品。`);
+    const kind: WatchKind = input?.kind === "sell" ? "sell" : "buy";
     const cheapest = [...(result.listings || [])]
       .filter((listing) => listing.convertedAmount != null)
       .sort((left, right) => (left.convertedAmount || 0) - (right.convertedAmount || 0))[0];
-    const fallback = defaultWatchTarget(
-      result.sell?.lowestAmount ?? cheapest?.amount,
-      result.sell?.headlineCurrency || cheapest?.currency || "exalted",
-      result.sell?.headlineCurrencyName || cheapest?.currencyName || "崇高石",
-    );
+    const fallback = kind === "sell"
+      ? {
+          amount: Number(result.sell?.suggestedAmount) || 1,
+          currency: result.sell?.suggestedCurrency || "exalted",
+          currencyName: result.sell?.suggestedCurrencyName || "崇高石",
+        }
+      : defaultWatchTarget(
+          result.sell?.lowestAmount ?? cheapest?.amount,
+          result.sell?.headlineCurrency || cheapest?.currency || "exalted",
+          result.sell?.headlineCurrencyName || cheapest?.currencyName || "崇高石",
+        );
     const targetAmount = Number(input?.amount);
     const amount = Number.isFinite(targetAmount) && targetAmount > 0 ? targetAmount : fallback.amount;
     const currency = input?.currency || fallback.currency;
     const currencyName = input?.currencyName || fallback.currencyName;
     const found = await this.deps.trade().searchSaved(text, result.filters, result.league);
+    const createdAt = new Date().toISOString();
     const watch: PriceWatch = {
       id: randomUUID(),
-      createdAt: new Date().toISOString(),
+      kind,
+      createdAt,
+      expiresAt: watchExpiryIso(createdAt),
       itemText: text,
       itemName: result.item.displayName || result.item.name || "物品",
       league: result.league,
@@ -197,7 +223,7 @@ export class MarketFeatures {
       targetCurrency: currency,
       targetCurrencyName: currencyName,
       paused: false,
-      seenIds: matchingListingIds(found.listings, amount, currency, found.currencyPanel),
+      seenIds: matchingListingIds(found.listings, { kind, targetAmount: amount, targetCurrency: currency }, found.currencyPanel),
       lastCheckedAt: new Date().toISOString(),
       lastError: "",
       lastHitText: "",
@@ -246,6 +272,13 @@ export class MarketFeatures {
     return this.pollOne(watch, true);
   }
 
+  private dropExpired(): void {
+    const kept = this.watches.watches.filter((watch) => !watchExpired(watch));
+    if (kept.length === this.watches.watches.length) return;
+    this.watches.watches = kept;
+    this.persistWatches();
+  }
+
   private persistWatches(): void {
     this.watches = saveWatches(this.deps.userData(), this.watches);
     this.deps.onWatchesChanged(this.watches);
@@ -263,6 +296,7 @@ export class MarketFeatures {
     if (this.polling) return;
     this.polling = true;
     try {
+      this.dropExpired();
       if (this.watches.pausedReason) return;
       const active = this.watches.watches.filter((watch) => !watch.paused);
       for (let index = 0; index < active.length; index += 1) {
@@ -288,20 +322,23 @@ export class MarketFeatures {
           // Keep previously alerted and currently matching ids so the same listing does not toast twice.
         }
       }
-      const matched = matchingListingIds(found.listings, watch.targetAmount, watch.targetCurrency, found.currencyPanel);
+      const matched = matchingListingIds(found.listings, watch, found.currencyPanel);
       for (const id of matched) {
         if (!watch.seenIds.includes(id)) watch.seenIds.push(id);
       }
       if (hits.length) {
         const hit = hits[0];
-        watch.lastHitText = `${hit.text} · ${hit.seller || "賣家"}`;
+        const text = watch.kind === "sell"
+          ? sellWatchAlertText(hit, undercutPrice(hit.amount))
+          : `${watch.itemName} 降到 ${hit.text}，賣家 ${hit.seller || "未顯示"}`;
+        watch.lastHitText = text;
         this.deps.onWatchAlert({
           watchId: watch.id,
           itemName: watch.itemName,
           priceText: hit.text,
           seller: hit.seller,
           tradeUrl: found.tradeUrl,
-          text: `${watch.itemName} 降到 ${hit.text}，賣家 ${hit.seller || "未顯示"}`,
+          text,
         });
       }
       this.persistWatches();

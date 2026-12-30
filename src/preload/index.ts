@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld("poe2", {
     return () => ipcRenderer.removeListener("valuable:progress", listener);
   },
   addWatch: (input: unknown) => ipcRenderer.invoke("watch:add", input),
+  addSellWatch: () => ipcRenderer.invoke("watch:add-sell"),
   getWatches: () => ipcRenderer.invoke("watch:list"),
   updateWatch: (id: string, patch: unknown) => ipcRenderer.invoke("watch:update", id, patch),
   deleteWatch: (id: string) => ipcRenderer.invoke("watch:delete", id),

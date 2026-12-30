@@ -272,6 +272,8 @@ export interface SellSummary {
   secondLowestText: string;
   otherLows: SellPriceLine[];
   suggestedAmount: number | null;
+  suggestedCurrency: string;
+  suggestedCurrencyName: string;
   suggestedText: string;
   suggestedEquivalentText: string;
   copyText: string;

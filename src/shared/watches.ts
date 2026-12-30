@@ -5,10 +5,15 @@ export const WATCH_LIMIT = 10;
 export const WATCH_INTERVAL_DEFAULT_MIN = 5;
 export const WATCH_INTERVAL_MIN = 3;
 export const WATCH_STAGGER_MS = 20_000;
+export const WATCH_TTL_MS = 24 * 60 * 60 * 1000;
+
+export type WatchKind = "sell" | "buy";
 
 export interface PriceWatch {
   id: string;
+  kind: WatchKind;
   createdAt: string;
+  expiresAt: string;
   itemText: string;
   itemName: string;
   league: string;
@@ -58,6 +63,33 @@ export function amountInExalted(amount: number, currency: string, panel?: Curren
   return amount * rate;
 }
 
+export function watchExpired(watch: Pick<PriceWatch, "createdAt" | "expiresAt">, now = Date.now()): boolean {
+  const expires = Date.parse(watch.expiresAt || "");
+  if (Number.isFinite(expires)) return now >= expires;
+  const created = Date.parse(watch.createdAt || "");
+  return !Number.isFinite(created) || now - created >= WATCH_TTL_MS;
+}
+
+export function watchExpiryIso(createdAt: string): string {
+  const created = Date.parse(createdAt);
+  const start = Number.isFinite(created) ? created : Date.now();
+  return new Date(start + WATCH_TTL_MS).toISOString();
+}
+
+export function listingCheaperThanListed(
+  listing: PriceListing,
+  listedAmount: number,
+  listedCurrency: string,
+  panel?: CurrencyPanel | null,
+): boolean {
+  const listingExalted = listing.convertedAmount != null && listing.convertedCurrency === "exalted"
+    ? listing.convertedAmount
+    : amountInExalted(listing.amount, listing.currency, panel);
+  const listedExalted = amountInExalted(listedAmount, listedCurrency, panel);
+  if (listingExalted == null || listedExalted == null) return false;
+  return listingExalted < listedExalted - 1e-6;
+}
+
 export function listingAtOrBelowTarget(
   listing: PriceListing,
   targetAmount: number,
@@ -72,15 +104,24 @@ export function listingAtOrBelowTarget(
   return listingExalted <= targetExalted + 1e-6;
 }
 
+export function listingMatchesWatch(
+  listing: PriceListing,
+  watch: Pick<PriceWatch, "kind" | "targetAmount" | "targetCurrency">,
+  panel?: CurrencyPanel | null,
+): boolean {
+  if (watch.kind === "sell") return listingCheaperThanListed(listing, watch.targetAmount, watch.targetCurrency, panel);
+  return listingAtOrBelowTarget(listing, watch.targetAmount, watch.targetCurrency, panel);
+}
+
 export function unseenWatchHits(
   listings: PriceListing[],
-  watch: Pick<PriceWatch, "targetAmount" | "targetCurrency" | "seenIds">,
+  watch: Pick<PriceWatch, "kind" | "targetAmount" | "targetCurrency" | "seenIds">,
   panel?: CurrencyPanel | null,
 ): WatchHit[] {
   const seen = new Set(watch.seenIds || []);
   const hits: WatchHit[] = [];
   for (const listing of listings) {
-    if (!listingAtOrBelowTarget(listing, watch.targetAmount, watch.targetCurrency, panel)) continue;
+    if (!listingMatchesWatch(listing, watch, panel)) continue;
     const id = listingKey(listing);
     if (seen.has(id)) continue;
     hits.push({
@@ -97,13 +138,16 @@ export function unseenWatchHits(
 
 export function matchingListingIds(
   listings: PriceListing[],
-  targetAmount: number,
-  targetCurrency: string,
+  watch: Pick<PriceWatch, "kind" | "targetAmount" | "targetCurrency">,
   panel?: CurrencyPanel | null,
 ): string[] {
   return listings
-    .filter((listing) => listingAtOrBelowTarget(listing, targetAmount, targetCurrency, panel))
+    .filter((listing) => listingMatchesWatch(listing, watch, panel))
     .map((listing) => listingKey(listing));
+}
+
+export function sellWatchAlertText(hit: Pick<WatchHit, "amount" | "currencyName">, undercut: number): string {
+  return `有人掛 ${hit.amount} ${hit.currencyName}了，建議改成 ${undercut}`;
 }
 
 export function staggerDelayMs(index: number, staggerMs = WATCH_STAGGER_MS): number {

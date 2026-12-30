@@ -15,12 +15,9 @@ const toolStatusEl = document.getElementById("tool-status");
 const valuableBtn = document.getElementById("valuable-btn");
 const valuableCancelBtn = document.getElementById("valuable-cancel");
 const valuablePanel = document.getElementById("valuable-panel");
-const watchBtn = document.getElementById("watch-btn");
-const watchListBtn = document.getElementById("watch-list-btn");
-const watchForm = document.getElementById("watch-form");
-const watchAmount = document.getElementById("watch-amount");
-const watchCurrency = document.getElementById("watch-currency");
-const watchSave = document.getElementById("watch-save");
+const valuableBody = document.getElementById("valuable-body");
+const undercutWrap = document.getElementById("undercut-wrap");
+const undercutToggle = document.getElementById("undercut-toggle");
 
 let currentTradeUrl = "";
 let currentResult = null;
@@ -130,7 +127,8 @@ function renderResult(result, searching) {
   currentTradeUrl = result.tradeUrl || "";
   footerEl.hidden = !currentTradeUrl;
   toolsEl.hidden = false;
-  watchForm.hidden = true;
+  undercutWrap.hidden = true;
+  undercutToggle.checked = false;
   void restoreValuable();
   resultsEl.scrollTop = resultsScroll;
   filtersEl.scrollTop = filtersScroll;
@@ -143,12 +141,12 @@ function renderHeadline(result, searching) {
   const count = sell.comparableCount || result.total || 0;
   const countLabel = (result.filters && result.filters.searchMode) === "base" ? `同底材魔法裝 ${count} 筆` : `詞綴相同 ${count} 筆`;
   if (sell.source === "none" || sell.noIdentical) {
-    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">市場最低價（${countLabel}）</div><div class="big">${(result.filters && result.filters.searchMode) === "base" ? "沒有同底材的魔法裝" : "沒有一模一樣的掛單"}</div>`);
+    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div><div class="big">${(result.filters && result.filters.searchMode) === "base" ? "沒有同底材的魔法裝" : "沒有一模一樣的掛單"}</div>`);
     parts.push(`<p class="sell-meta">沒有自動放寬條件。</p></div>`);
     if (sell.offerRelax) parts.push(`<div class="sell-right"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
     parts.push(`</div>`);
   } else {
-    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">市場最低價（${countLabel}）</div>`);
+    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div>`);
     parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}</div>`);
     if (sell.lowestEquivalentText) {
       parts.push(`<div class="equiv">${escapeHtml(sell.lowestEquivalentText)}</div>`);
@@ -159,7 +157,7 @@ function renderHeadline(result, searching) {
     if (sell.otherLows && sell.otherLows.length) {
       parts.push(`<div class="other-lows">其他通貨最低：${sell.otherLows.map((row) => escapeHtml(row.text)).join(" · ")}</div>`);
     }
-    parts.push(`</div><div class="sell-right"><div class="label">快速出售建議價</div><div class="suggest-row">`);
+    parts.push(`</div><div class="sell-right"><div class="label">建議掛</div><div class="suggest-row">`);
     parts.push(`<strong title="${escapeHtml(sell.rule || "")}">${escapeHtml(sell.suggestedText || "—")}</strong>`);
     if (sell.copyText) parts.push(`<button type="button" class="copy-btn" id="copy-suggest">複製</button>`);
     parts.push(`</div>`);
@@ -186,6 +184,7 @@ function renderHeadline(result, searching) {
     copyBtn.addEventListener("click", async () => {
       await window.poe2.copyText(sell.copyText);
       copyBtn.textContent = "已複製";
+      undercutWrap.hidden = false;
     });
   }
   const relaxBtn = document.getElementById("relax");
@@ -623,38 +622,19 @@ valuableBtn.addEventListener("click", async () => {
   }
 });
 valuableCancelBtn.addEventListener("click", () => window.poe2.cancelValuable());
-watchBtn.addEventListener("click", () => {
-  const sell = (currentResult && currentResult.sell) || {};
-  const lowest = Number(sell.lowestAmount);
-  watchAmount.value = Number.isFinite(lowest) && lowest > 1 ? String(Math.round((lowest - 1) * 100) / 100) : String(Number.isFinite(lowest) && lowest > 0 ? lowest : 1);
-  const currency = sell.headlineCurrency || "exalted";
-  if (![...watchCurrency.options].some((option) => option.value === currency)) {
-    const option = document.createElement("option");
-    option.value = currency;
-    option.textContent = sell.headlineCurrencyName || currency;
-    watchCurrency.appendChild(option);
-  }
-  watchCurrency.value = currency;
-  watchForm.hidden = false;
-  toolStatusEl.textContent = "預設是目前最低價減 1，可以改。";
-});
-watchSave.addEventListener("click", async () => {
-  watchSave.disabled = true;
+undercutToggle.addEventListener("change", async () => {
+  if (!undercutToggle.checked) return;
+  undercutToggle.disabled = true;
   try {
-    await window.poe2.addWatch({
-      amount: Number(watchAmount.value),
-      currency: watchCurrency.value,
-      currencyName: watchCurrency.selectedOptions[0] ? watchCurrency.selectedOptions[0].textContent : watchCurrency.value,
-    });
-    watchForm.hidden = true;
-    toolStatusEl.textContent = "已加入提醒。之後有更低或達標的新掛單會通知你。";
+    await window.poe2.addSellWatch();
+    toolStatusEl.textContent = "已開啟被削價提醒，24 小時後自動結束。";
   } catch (error) {
+    undercutToggle.checked = false;
     toolStatusEl.textContent = error && error.message ? error.message : String(error);
   } finally {
-    watchSave.disabled = false;
+    undercutToggle.disabled = false;
   }
 });
-watchListBtn.addEventListener("click", () => window.poe2.openWatchList());
 window.poe2.onValuableProgress((progress) => {
   if (!progress) return;
   toolStatusEl.textContent = progress.report ? "" : progress.message || "";
@@ -667,17 +647,19 @@ async function restoreValuable() {
   if (report) renderValuable(report);
   else {
     valuablePanel.hidden = true;
-    valuablePanel.innerHTML = "";
+    valuablePanel.open = false;
+    valuableBody.innerHTML = "";
   }
 }
 
 function renderValuable(report) {
   if (!report) return;
   valuablePanel.hidden = false;
+  valuablePanel.open = true;
   const rows = (report.rows || []).map((row) =>
     `<div class="valuable-row ${row.valuable ? "win" : ""}">${row.valuable ? "最值錢 · " : ""}${escapeHtml(row.text)}：${escapeHtml(row.explanation)}</div>`,
   );
-  valuablePanel.innerHTML = `<p>${escapeHtml(report.summary || "")}</p>${rows.join("")}`;
+  valuableBody.innerHTML = `<p>${escapeHtml(report.summary || "")}</p>${rows.join("")}`;
 }
 
 window.measureFilterAnchor = function measureFilterAnchor() {

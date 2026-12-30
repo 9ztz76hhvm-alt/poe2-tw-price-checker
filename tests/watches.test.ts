@@ -4,9 +4,13 @@ import {
   clampWatchIntervalMin,
   defaultWatchTarget,
   listingAtOrBelowTarget,
+  listingCheaperThanListed,
+  sellWatchAlertText,
   staggerDelayMs,
   unseenWatchHits,
+  watchExpired,
 } from "../src/shared/watches";
+import { undercutPrice } from "../src/shared/sell";
 
 const panel: CurrencyPanel = {
   league: "瓦爾克拉斯征服者",
@@ -61,11 +65,29 @@ describe("降價提醒", () => {
         listing({ id: "new", amount: 1, currency: "chaos", currencyName: "混沌石", account: "乙" }),
         listing({ id: "dear", amount: 5, currency: "chaos", currencyName: "混沌石", account: "丙" }),
       ],
-      { targetAmount: 1, targetCurrency: "chaos", seenIds: ["old"] },
+      { kind: "buy", targetAmount: 1, targetCurrency: "chaos", seenIds: ["old"] },
       panel,
     );
     expect(hits.map((hit) => hit.id)).toEqual(["new"]);
     expect(hits[0].seller).toBe("乙");
+  });
+
+  it("被削價只在有人掛得比我便宜時提醒，並建議再少一點", () => {
+    expect(listingCheaperThanListed(listing({ amount: 12, currency: "chaos" }), 13, "chaos", panel)).toBe(true);
+    expect(listingCheaperThanListed(listing({ amount: 13, currency: "chaos" }), 13, "chaos", panel)).toBe(false);
+    expect(sellWatchAlertText({ amount: 12, currencyName: "混沌石" }, undercutPrice(12))).toBe("有人掛 12 混沌石了，建議改成 11");
+    const hits = unseenWatchHits(
+      [listing({ id: "cheap", amount: 12, currency: "chaos", currencyName: "混沌石", account: "乙" })],
+      { kind: "sell", targetAmount: 13, targetCurrency: "chaos", seenIds: [] },
+      panel,
+    );
+    expect(hits).toHaveLength(1);
+  });
+
+  it("提醒滿 24 小時就過期", () => {
+    const createdAt = "2026-12-29T00:00:00.000Z";
+    expect(watchExpired({ createdAt, expiresAt: "2026-12-30T00:00:00.000Z" }, Date.parse("2026-12-30T00:00:00.000Z"))).toBe(true);
+    expect(watchExpired({ createdAt, expiresAt: "2026-12-30T00:00:00.000Z" }, Date.parse("2026-12-29T12:00:00.000Z"))).toBe(false);
   });
 
   it("多筆提醒會錯開檢查", () => {

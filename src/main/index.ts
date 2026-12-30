@@ -943,7 +943,8 @@ function setupIpc(): void {
   });
   ipcMain.on("valuable:cancel", () => features.cancelValuable());
   ipcMain.handle("valuable:cache", async () => features.cachedValuable());
-  ipcMain.handle("watch:add", async (_event, input: { amount?: number; currency?: string; currencyName?: string }) => features.addWatch(input));
+  ipcMain.handle("watch:add", async (_event, input: { kind?: "sell" | "buy"; amount?: number; currency?: string; currencyName?: string }) => features.addWatch(input));
+  ipcMain.handle("watch:add-sell", async () => features.addSellWatch());
   ipcMain.handle("watch:list", async () => features.watchState());
   ipcMain.handle("watch:update", async (_event, id: string, patch: { targetAmount?: number; targetCurrency?: string; targetCurrencyName?: string; paused?: boolean }) => {
     features.updateWatch(id, patch);
@@ -1121,10 +1122,10 @@ async function captureScreenshots(dir: string): Promise<number> {
     await delay(400);
     await captureWindow(overlay, join(dir, "overlay-valuable-mods.png"));
     await captureWindow(mascot, join(dir, "mascot-valuable-mods.png"));
-    await overlay?.webContents.executeJavaScript(`document.getElementById("watch-btn")?.click()`);
+    await overlay?.webContents.executeJavaScript(`document.getElementById("copy-suggest")?.click()`);
     await delay(300);
-    await captureWindow(overlay, join(dir, "overlay-watch-form.png"));
-    await features.addWatch();
+    await captureWindow(overlay, join(dir, "overlay-undercut-toggle.png"));
+    await features.addSellWatch();
     showWatchList();
     await delay(400);
     await captureWindow(watchWindow, join(dir, "watch-list.png"));
@@ -1132,11 +1133,12 @@ async function captureScreenshots(dir: string): Promise<number> {
       .filter((listing) => listing.convertedAmount != null)
       .sort((left, right) => (left.convertedAmount || 0) - (right.convertedAmount || 0))[0];
     if (alertListing) {
-      const priceText = `${alertListing.amount} ${alertListing.currencyName}`;
+      const undercut = alertListing.amount > 1 ? alertListing.amount - 1 : alertListing.amount;
+      const text = `有人掛 ${alertListing.amount} ${alertListing.currencyName}了，建議改成 ${undercut}`;
       sendMascot({
         mood: "happy",
-        text: `${lastPriceResult?.item.displayName || lastPriceResult?.item.name || "物品"} 降到 ${priceText}，賣家 ${alertListing.account || "未顯示"}`,
-        html: `${escapeHtml(lastPriceResult?.item.displayName || lastPriceResult?.item.name || "物品")} 降到 <strong>${escapeHtml(priceText)}</strong><br/>賣家 ${escapeHtml(alertListing.account || "未顯示")}`,
+        text,
+        html: escapeHtml(text),
         tradeUrl: lastPriceResult?.tradeUrl || "",
       });
     }
@@ -1193,13 +1195,13 @@ if (!gotLock) {
       lastItemText: () => lastItemText,
       onValuableProgress: (progress) => overlay?.webContents.send("valuable:progress", progress),
       onWatchAlert: (alert) => {
-        notify("降價提醒", alert.text, () => {
+        notify(alert.text.startsWith("有人掛") ? "被削價提醒" : "降價提醒", alert.text, () => {
           if (alert.tradeUrl.startsWith("https://pathofexile.tw/")) void shell.openExternal(alert.tradeUrl);
         });
         sendMascot({
           mood: "happy",
           text: alert.text,
-          html: `${escapeHtml(alert.itemName)} 降到 <strong>${escapeHtml(alert.priceText)}</strong><br/>賣家 ${escapeHtml(alert.seller || "未顯示")}`,
+          html: escapeHtml(alert.text),
           tradeUrl: alert.tradeUrl,
         });
       },
@@ -1284,6 +1286,7 @@ if (!gotLock) {
         getSettings: () => settings,
         runValuable: () => features.runValuable(),
         addWatch: () => features.addWatch(),
+        addSellWatch: () => features.addSellWatch(),
         getWatches: () => features.watchState(),
         showWatchList: () => showWatchList(),
         getWatchWindow: () => watchWindow,
