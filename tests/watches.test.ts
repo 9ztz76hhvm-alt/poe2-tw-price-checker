@@ -6,11 +6,12 @@ import {
   listingAtOrBelowTarget,
   listingCheaperThanListed,
   sellWatchAlertText,
+  sellWatchSuggestionText,
   staggerDelayMs,
   unseenWatchHits,
   watchExpired,
 } from "../src/shared/watches";
-import { undercutPrice } from "../src/shared/sell";
+import { suggestSellFromListings, undercutPrice } from "../src/shared/sell";
 
 const panel: CurrencyPanel = {
   league: "瓦爾克拉斯征服者",
@@ -76,6 +77,16 @@ describe("降價提醒", () => {
     expect(listingCheaperThanListed(listing({ amount: 12, currency: "chaos" }), 13, "chaos", panel)).toBe(true);
     expect(listingCheaperThanListed(listing({ amount: 13, currency: "chaos" }), 13, "chaos", panel)).toBe(false);
     expect(sellWatchAlertText({ amount: 12, currencyName: "混沌石" }, undercutPrice(12))).toBe("有人掛 12 混沌石了，建議改成 11");
+    const ring = [
+      listing({ id: "c1", amount: 1, currency: "chaos", currencyName: "混沌石", convertedAmount: 50, convertedCurrency: "exalted" }),
+      listing({ id: "d5", amount: 5, currency: "divine", currencyName: "神聖石", convertedAmount: 4000, convertedCurrency: "exalted" }),
+      listing({ id: "d65", amount: 65, currency: "divine", currencyName: "神聖石", convertedAmount: 52000, convertedCurrency: "exalted" }),
+      listing({ id: "d87", amount: 87, currency: "divine", currencyName: "神聖石", convertedAmount: 69600, convertedCurrency: "exalted" }),
+      listing({ id: "d120", amount: 120, currency: "divine", currencyName: "神聖石", convertedAmount: 96000, convertedCurrency: "exalted" }),
+    ];
+    const suggestion = suggestSellFromListings(ring, panel);
+    expect(sellWatchSuggestionText({ currency: "chaos", currencyName: "混沌石" }, suggestion, 1)).toBe("4 神聖石");
+    expect(sellWatchAlertText({ amount: 1, currencyName: "混沌石" }, "4 神聖石")).toBe("有人掛 1 混沌石了，建議改成 4 神聖石");
     const hits = unseenWatchHits(
       [listing({ id: "cheap", amount: 12, currency: "chaos", currencyName: "混沌石", account: "乙" })],
       { kind: "sell", targetAmount: 13, targetCurrency: "chaos", seenIds: [] },

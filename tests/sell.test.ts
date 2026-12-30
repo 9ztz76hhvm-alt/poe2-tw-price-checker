@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../src/shared/defaults";
 import { sanitizeSettings } from "../src/shared/settings-sanitize";
-import { dropCheapOutliers, shouldOfferRelax, undercutPrice, buildSellSummary } from "../src/shared/sell";
+import { dropCheapOutliers, shouldOfferRelax, suggestSellFromListings, undercutPrice, buildSellSummary } from "../src/shared/sell";
 import { overlaySizeForFont, stepFontSize } from "../src/shared/font";
 import type { CurrencyPanel, PriceGroup, PriceListing } from "../src/shared/types";
 
@@ -57,6 +57,99 @@ describe("快速出售建議價", () => {
     expect(dropCheapOutliers([4, 5, 11, 38, 40, 42]).ignored).toBe(0);
     expect(undercutPrice(10)).toBe(9);
     expect(undercutPrice(1)).toBe(1);
+  });
+
+  it("戒指 1 混沌石與 5、65、87、120 神聖石只略過一筆，建議掛 4 神聖石", () => {
+    const groups = [group("chaos", [1]), group("divine", [5, 65, 87, 120])];
+    const sell = buildSellSummary({
+      total: 5,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 5,
+      panel: panel(),
+    });
+    expect(listing(1, "chaos").convertedAmount).toBe(50);
+    expect(listing(5, "divine").convertedAmount).toBe(4100);
+    expect(dropCheapOutliers([50, 4100, 53300, 71340, 98400]).ignored).toBe(1);
+    expect(sell.lowestText).toBe("1 混沌石");
+    expect(sell.ignoredOutliers).toBe(1);
+    expect(sell.suggestedAmount).toBe(4);
+    expect(sell.suggestedCurrency).toBe("divine");
+    expect(sell.suggestedText).toBe("4 神聖石");
+    expect(sell.speech).toContain("最低 1 混沌石（疑似誤標，已略過）");
+    expect(sell.speech).toContain("建議掛 4 神聖石");
+    expect(sell.speech).not.toContain("64 神聖石");
+    const secondConverted = listing(5, "divine").convertedAmount || 0;
+    const suggestedConverted = (sell.suggestedAmount || 0) * 820;
+    expect(suggestedConverted).toBeLessThanOrEqual(secondConverted);
+  });
+
+  it("只有 2 筆時不略過最低價", () => {
+    expect(dropCheapOutliers([1, 10]).ignored).toBe(0);
+    const groups = [group("chaos", [1]), group("divine", [5])];
+    const sell = buildSellSummary({
+      total: 2,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 3,
+      panel: panel(),
+    });
+    expect(sell.ignoredOutliers).toBe(0);
+    expect(sell.suggestedText).toBe("1 混沌石");
+    expect(sell.speech).not.toContain("疑似誤標");
+  });
+
+  it("價格接近時不略過", () => {
+    expect(dropCheapOutliers([10, 11, 12, 13]).ignored).toBe(0);
+    const groups = [group("chaos", [10, 11, 12])];
+    const sell = buildSellSummary({
+      total: 3,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 2,
+      panel: panel(),
+    });
+    expect(sell.ignoredOutliers).toBe(0);
+    expect(sell.suggestedText).toBe("9 混沌石");
+  });
+
+  it("兩筆都很便宜時仍只略過最便宜的一筆", () => {
+    expect(dropCheapOutliers([1, 4, 20, 21, 22]).ignored).toBe(1);
+    expect(dropCheapOutliers([1, 4, 20, 21, 22]).kept[0]).toBe(4);
+    const groups = [group("chaos", [1, 4, 20, 21, 22])];
+    const sell = buildSellSummary({
+      total: 5,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 3,
+      panel: panel(),
+    });
+    expect(sell.ignoredOutliers).toBe(1);
+    expect(sell.lowestText).toBe("1 混沌石");
+    expect(sell.suggestedAmount).toBe(3);
+    expect(sell.suggestedText).toBe("3 混沌石");
+    expect(sell.speech).toContain("最低 1 混沌石（疑似誤標，已略過）");
+  });
+
+  it("被削價提醒用同一套略過規則來算建議價", () => {
+    const groups = [group("chaos", [1]), group("divine", [5, 65, 87, 120])];
+    const suggestion = suggestSellFromListings(groups.flatMap((entry) => entry.listings), panel());
+    expect(suggestion?.amount).toBe(4);
+    expect(suggestion?.currency).toBe("divine");
+    expect(suggestion?.text).toBe("4 神聖石");
+    expect(suggestion?.ignoredOutliers).toBe(1);
   });
 
   it("掛單太少時仍用換算後最低價，並提供放寬", () => {

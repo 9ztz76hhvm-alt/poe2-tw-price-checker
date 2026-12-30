@@ -3,7 +3,7 @@ import type { CurrencyPanel, ExchangeQuote, PriceGroup, PriceListing, SearchMode
 
 export const FEW_LISTING_COUNT = 3;
 export const SELL_RULE =
-  "市場最低價是詞綴相同的掛單裡，用台服即時比值換成崇高石後最便宜的那一筆，並顯示該掛單原本的通貨。建議價會把所有通貨的掛單都換成崇高石再由低到高排；若最便宜的一筆不到下一筆的一半，就視為明顯低價或假掛單並略過，而且至少要有 3 筆才能這樣判斷。建議價用剩下最便宜那筆的原通貨，整數價少 1（價格是 1 時維持 1）。";
+  "市場最低價是詞綴相同的掛單裡，用台服即時比值換成崇高石後最便宜的那一筆，並顯示該掛單原本的通貨。建議價會把所有通貨的掛單都換成崇高石再由低到高排；至少要有 3 筆，且最便宜的一筆不到第二低的一半時，才略過這一筆，而且最多只略過一筆。建議價用剩下最便宜那筆的原通貨，整數價少 1（價格是 1 時維持 1），而且換算後不會高過第二低掛單。";
 
 export function formatAmount(value: number): string {
   if (!Number.isFinite(value)) return "—";
@@ -28,17 +28,10 @@ export function undercutPrice(amount: number): number {
 
 export function dropCheapOutliers(amounts: number[]): { kept: number[]; ignored: number } {
   const sorted = amounts.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
-  let ignored = 0;
-  while (sorted.length >= 3) {
-    const next = sorted[1];
-    if (sorted[0] < next * 0.5) {
-      sorted.shift();
-      ignored += 1;
-    } else {
-      break;
-    }
+  if (sorted.length >= 3 && sorted[1] > 0 && sorted[0] < sorted[1] * 0.5) {
+    return { kept: sorted.slice(1), ignored: 1 };
   }
-  return { kept: sorted, ignored };
+  return { kept: sorted, ignored: 0 };
 }
 
 export function shouldOfferRelax(total: number, usedStatCount: number, alreadyRelaxed: boolean): boolean {
@@ -141,12 +134,12 @@ export function buildSellSummary(input: {
 
   const cheapest = ranked[0];
   const second = ranked[1];
-  const outliers = dropCheapOutliers(ranked.map((row) => row.value));
-  const real = ranked[outliers.ignored] ?? cheapest;
-  const suggested = undercutPrice(real.listing.amount);
+  const choice = chooseSuggestedListing(ranked);
+  const real = choice.listing;
+  const suggested = choice.amount;
   const common = pickMostCommonGroup(input.groups, input.panel);
   const lowestEquivalentText = equivalentInCommon(cheapest.value, cheapest.listing.currency, common, input.groups, input.panel);
-  const suggestedValue = real.listing.amount > 0 ? real.value * (suggested / real.listing.amount) : real.value;
+  const suggestedValue = choice.value;
   const suggestedEquivalentText = equivalentInCommon(suggestedValue, real.listing.currency, common, input.groups, input.panel);
   const otherLows = input.groups
     .filter((entry) => entry.currency !== cheapest.listing.currency)
@@ -177,9 +170,53 @@ export function buildSellSummary(input: {
     suggestedText: priceText(suggested, real.listing.currencyName),
     suggestedEquivalentText,
     copyText: priceText(suggested, real.listing.currencyName),
-    ignoredOutliers: outliers.ignored,
+    ignoredOutliers: choice.ignored,
     relaxed: input.relaxed,
   }), input);
+}
+
+export function suggestSellFromListings(
+  listings: PriceListing[],
+  panel?: CurrencyPanel | null,
+): { amount: number; currency: string; currencyName: string; text: string; ignoredOutliers: number } | null {
+  const ranked = rankListings(listings, [], panel);
+  if (!ranked.length) return null;
+  const choice = chooseSuggestedListing(ranked);
+  return {
+    amount: choice.amount,
+    currency: choice.listing.listing.currency,
+    currencyName: choice.listing.listing.currencyName,
+    text: priceText(choice.amount, choice.listing.listing.currencyName),
+    ignoredOutliers: choice.ignored,
+  };
+}
+
+function chooseSuggestedListing(ranked: RankedListing[]): {
+  listing: RankedListing;
+  amount: number;
+  value: number;
+  ignored: number;
+} {
+  const outliers = dropCheapOutliers(ranked.map((row) => row.value));
+  let listing = ranked[outliers.ignored] ?? ranked[0];
+  let amount = undercutPrice(listing.listing.amount);
+  let value = convertedSuggestion(listing, amount);
+  const second = ranked[1];
+  if (second && value > second.value + 1e-6) {
+    listing = second;
+    amount = undercutPrice(second.listing.amount);
+    value = convertedSuggestion(listing, amount);
+    if (value > second.value + 1e-6) {
+      amount = second.listing.amount;
+      value = second.value;
+    }
+  }
+  return { listing, amount, value, ignored: outliers.ignored };
+}
+
+function convertedSuggestion(listing: RankedListing, amount: number): number {
+  if (!(listing.listing.amount > 0)) return listing.value;
+  return listing.value * (amount / listing.listing.amount);
 }
 
 interface RankedListing {
@@ -354,7 +391,7 @@ export function sellSpeech(
     | "suggestedText"
     | "relaxed"
   > &
-    Partial<Pick<SellSummary, "lowestEquivalentText" | "suggestedEquivalentText" | "searchMode">>,
+    Partial<Pick<SellSummary, "lowestEquivalentText" | "suggestedEquivalentText" | "searchMode" | "ignoredOutliers">>,
 ): string {
   const baseCraft = summary.searchMode === "base";
   if (summary.noIdentical || summary.source === "none") {
@@ -367,16 +404,18 @@ export function sellSpeech(
       ? "放寬之後還是沒找到可以對照的掛單。"
       : "市場上沒有一模一樣詞綴的掛單。";
   }
-  const lowest = spokenPrice(summary.lowestText, summary.lowestEquivalentText || "");
+  const lowest = summary.ignoredOutliers
+    ? `最低 ${summary.lowestText}（疑似誤標，已略過）`
+    : spokenPrice(summary.lowestText, summary.lowestEquivalentText || "");
   const suggested = spokenPrice(summary.suggestedText, summary.suggestedEquivalentText || "");
   if (baseCraft) {
     if (summary.fewListings) {
-      return `同底材、同詞綴的魔法裝很少，只有 ${summary.comparableCount} 筆～最低賣 ${lowest}，建議掛 ${suggested}。`;
+      return `同底材、同詞綴的魔法裝很少，只有 ${summary.comparableCount} 筆～${summary.ignoredOutliers ? lowest : `最低賣 ${lowest}`}，建議掛 ${suggested}。`;
     }
-    return `同底材、同詞綴的魔法裝有 ${summary.comparableCount} 筆～最低賣 ${lowest}，建議掛 ${suggested} 就能快賣！`;
+    return `同底材、同詞綴的魔法裝有 ${summary.comparableCount} 筆～${summary.ignoredOutliers ? lowest : `最低賣 ${lowest}`}，建議掛 ${suggested} 就能快賣！`;
   }
   if (summary.fewListings) {
-    return `詞綴一模一樣的很少，只有 ${summary.comparableCount} 筆～最低賣 ${lowest}，建議掛 ${suggested}。`;
+    return `詞綴一模一樣的很少，只有 ${summary.comparableCount} 筆～${summary.ignoredOutliers ? lowest : `最低賣 ${lowest}`}，建議掛 ${suggested}。`;
   }
-  return `詞綴一模一樣的有 ${summary.comparableCount} 筆～最低賣 ${lowest}，建議掛 ${suggested} 就能快賣！`;
+  return `詞綴一模一樣的有 ${summary.comparableCount} 筆～${summary.ignoredOutliers ? lowest : `最低賣 ${lowest}`}，建議掛 ${suggested} 就能快賣！`;
 }

@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard, globalShortcut } from "electron";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { looksLikeItemText } from "../shared/parser";
-import type { AppSettings, PriceCheckResult, SearchFilters } from "../shared/types";
+import type { AppSettings, CurrencyPanel, PriceCheckResult, SearchFilters } from "../shared/types";
 import { logLine } from "./log";
 import { getForegroundWindowInfo, isCurrentProcessElevated, sendCopyChord } from "./windows-input";
 import { wasSandboxDisabledForElevation } from "./windows-sandbox";
@@ -109,6 +109,7 @@ interface SmokeReport {
   valuableOk: boolean;
   watchOk: boolean;
   junkRuleOk: boolean;
+  outlierRuleOk: boolean;
   toastOk: boolean;
   foregroundTitle: string;
   elevated: boolean | null;
@@ -247,6 +248,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     valuableOk: false,
     watchOk: false,
     junkRuleOk: false,
+    outlierRuleOk: false,
     toastOk: false,
     foregroundTitle: "",
     elevated: isCurrentProcessElevated(),
@@ -351,6 +353,30 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     );
     if (!report.realPricesOk) {
       report.errors.push("浮窗或小價仍顯示中位／平均，或沒有列出真實的第二低掛單價");
+    }
+    const ranked = [...priced].sort((a, b) => (a.convertedAmount || 0) - (b.convertedAmount || 0));
+    const ignored = rareResult?.sell?.ignoredOutliers || 0;
+    const shouldDrop = ranked.length >= 3
+      && (ranked[1].convertedAmount || 0) > 0
+      && (ranked[0].convertedAmount || 0) < (ranked[1].convertedAmount || 0) * 0.5;
+    const suggestedConverted = convertedSellAmount(
+      rareResult?.sell?.suggestedAmount,
+      rareResult?.sell?.suggestedCurrency,
+      rareResult?.currencyPanel,
+    );
+    const secondConverted = ranked[1]?.convertedAmount;
+    report.outlierRuleOk = Boolean(
+      ignored <= 1 &&
+        ignored === (shouldDrop ? 1 : 0) &&
+        (!shouldDrop || overlayText.includes("疑似誤標，已略過")) &&
+        (!shouldDrop || !mascotText || mascotText.includes("疑似誤標，已略過")) &&
+        (shouldDrop || !overlayText.includes("疑似誤標")) &&
+        (secondConverted == null || (suggestedConverted != null && suggestedConverted <= secondConverted + 0.01)),
+    );
+    if (!report.outlierRuleOk) {
+      report.errors.push(
+        `建議價略過規則不對：略過 ${ignored} 筆，建議 ${rareResult?.sell?.suggestedText || "無"}，第二低換算 ${secondConverted ?? "無"}`,
+      );
     }
     const ringMins = Object.fromEntries((rareResult?.filters.mods || []).map((mod) => [mod.text, mod.min]));
     report.strictModsOk = Boolean(
@@ -674,6 +700,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.valuableOk &&
     report.watchOk &&
     report.junkRuleOk &&
+    report.outlierRuleOk &&
     report.toastOk &&
     (report.copySkipped || report.copyPathOk) &&
     report.errors.length === 0;
@@ -684,4 +711,16 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
   logLine("煙霧測試結束", report);
   process.stdout.write(json);
   return report.ok ? 0 : 1;
+}
+
+function convertedSellAmount(
+  amount: number | null | undefined,
+  currency: string | undefined,
+  panel: CurrencyPanel | undefined,
+): number | null {
+  if (amount == null || !Number.isFinite(amount) || !currency) return null;
+  if (currency === "exalted") return amount;
+  const rate = panel?.rates?.find((entry) => entry.id === currency)?.exaltedPerUnit;
+  if (rate == null || !Number.isFinite(rate) || rate <= 0) return null;
+  return Math.round(amount * rate * 100) / 100;
 }

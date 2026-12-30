@@ -159,8 +159,12 @@ function renderHeadline(result, searching) {
     parts.push(`</div>`);
   } else {
     parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div>`);
-    parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}</div>`);
-    if (sell.lowestEquivalentText) {
+    if (sell.ignoredOutliers) {
+      parts.push(`<div class="big">${escapeHtml(`最低 ${sell.lowestText || "—"}`)}<span class="skip-note">${escapeHtml("（疑似誤標，已略過）")}</span></div>`);
+    } else {
+      parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}</div>`);
+    }
+    if (!sell.ignoredOutliers && sell.lowestEquivalentText) {
       parts.push(`<div class="equiv">${escapeHtml(sell.lowestEquivalentText)}</div>`);
     }
     if (sell.secondLowestText) {

@@ -26,9 +26,11 @@ export function sellSpeechHtml(sell: SellSummary): string {
     const mode = sell.searchMode === "base" ? "底材" : "一般";
     return `<p class="mode-line">目前：${mode}</p>${escapeHtml(sell.speech)}<span class="hint">點我看完整明細 ▸</span>`;
   }
-  const lowest = `<span class="num">${escapeHtml(sell.lowestText)}</span>`;
+  const lowest = sell.ignoredOutliers
+    ? `<span class="num">${escapeHtml(`最低 ${sell.lowestText}`)}<span class="skip-note">${escapeHtml("（疑似誤標，已略過）")}</span></span>`
+    : `<span class="num">${escapeHtml(sell.lowestText)}</span>`;
   const suggested = `<span class="num good">${escapeHtml(sell.suggestedText)}</span>`;
-  const lowestEquiv = sell.lowestEquivalentText ? ` <span class="equiv">${escapeHtml(sell.lowestEquivalentText)}</span>` : "";
+  const lowestEquiv = !sell.ignoredOutliers && sell.lowestEquivalentText ? ` <span class="equiv">${escapeHtml(sell.lowestEquivalentText)}</span>` : "";
   const suggestedEquiv = sell.suggestedEquivalentText ? ` <span class="equiv">${escapeHtml(sell.suggestedEquivalentText)}</span>` : "";
   const second = sell.secondLowestText ? `<p class="price-line">第二低 ${escapeHtml(sell.secondLowestText)}</p>` : "";
   const copy = sell.copyText
@@ -43,7 +45,8 @@ export function sellSpeechHtml(sell: SellSummary): string {
         ? `詞綴一模一樣的很少，只有 <span class="num">${sell.comparableCount}</span> 筆～`
         : `詞綴一模一樣的有 <span class="num">${sell.comparableCount}</span> 筆～`;
   const mode = sell.searchMode === "base" ? "底材" : "一般";
-  return `<p class="mode-line">目前：${mode}</p><p class="lead">${lead}</p><p class="price-line">最低賣 ${lowest}${lowestEquiv}</p>${second}<p>建議掛 ${suggested}${suggestedEquiv}${copy} 就能快賣！</p><span class="hint">點我看完整明細 ▸</span>`;
+  const lowestLine = sell.ignoredOutliers ? lowest : `最低賣 ${lowest}${lowestEquiv}`;
+  return `<p class="mode-line">目前：${mode}</p><p class="lead">${lead}</p><p class="price-line">${lowestLine}</p>${second}<p>建議掛 ${suggested}${suggestedEquiv}${copy} 就能快賣！</p><span class="hint">點我看完整明細 ▸</span>`;
 }
 
 export function escapeHtml(value: string): string {

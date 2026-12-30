@@ -211,9 +211,9 @@ async function checkText(name, text) {
   const officialRanked = rankOfficial(firstTen, panel);
   const officialCheapest = officialRanked[0] || null;
   const widerCheapest = rankOfficial(fetchedRows, panel)[0] || null;
-  const officialOutliers = dropCheapOutliers(officialRanked.map((entry) => entry.exalted));
-  const officialReal = officialRanked[officialOutliers.ignored] || officialCheapest;
-  const officialSuggested = officialReal ? undercutPrice(officialReal.amount) : null;
+  const officialChoice = officialSuggestion(officialRanked);
+  const officialReal = officialChoice.real || officialCheapest;
+  const officialSuggested = officialChoice.suggested;
   const row = {
     name,
     item: item.displayName || item.name,
@@ -274,6 +274,24 @@ function exaltedRate(currency, panel) {
   if (currency === "exalted") return 1;
   const rate = panel?.rates?.find((entry) => entry.id === currency)?.exaltedPerUnit;
   return rate != null && Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
+function officialSuggestion(ranked) {
+  const outliers = dropCheapOutliers(ranked.map((entry) => entry.exalted));
+  let real = ranked[outliers.ignored] || ranked[0] || null;
+  if (!real) return { real: null, suggested: null };
+  let suggested = undercutPrice(real.amount);
+  const second = ranked[1];
+  if (second && real.amount > 0) {
+    let value = real.exalted * (suggested / real.amount);
+    if (value > second.exalted + 1e-6) {
+      real = second;
+      suggested = undercutPrice(second.amount);
+      value = second.amount > 0 ? second.exalted * (suggested / second.amount) : second.exalted;
+      if (value > second.exalted + 1e-6) suggested = second.amount;
+    }
+  }
+  return { real, suggested };
 }
 
 function rankOfficial(rows, panel) {

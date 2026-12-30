@@ -146,8 +146,21 @@ export function matchingListingIds(
     .map((listing) => listingKey(listing));
 }
 
-export function sellWatchAlertText(hit: Pick<WatchHit, "amount" | "currencyName">, undercut: number): string {
+export function sellWatchAlertText(
+  hit: Pick<WatchHit, "amount" | "currencyName">,
+  undercut: number | string,
+): string {
   return `有人掛 ${hit.amount} ${hit.currencyName}了，建議改成 ${undercut}`;
+}
+
+export function sellWatchSuggestionText(
+  hit: Pick<WatchHit, "currency" | "currencyName">,
+  suggestion: { amount: number; currency: string; currencyName: string; text: string } | null,
+  fallbackUndercut: number,
+): string {
+  if (!suggestion) return String(fallbackUndercut);
+  if (suggestion.currency === hit.currency) return String(suggestion.amount);
+  return suggestion.text;
 }
 
 export function staggerDelayMs(index: number, staggerMs = WATCH_STAGGER_MS): number {

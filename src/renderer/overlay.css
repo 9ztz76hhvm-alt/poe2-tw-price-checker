@@ -234,6 +234,13 @@ button.relax-btn { background: #6a5334; color: var(--gold); }
   line-height: 1.15;
   margin-top: 4px;
 }
+.sell-card .big .skip-note {
+  display: block;
+  margin-top: 4px;
+  font-size: calc(var(--font) * 0.92);
+  font-weight: 700;
+  line-height: 1.25;
+}
 .sell-right { text-align: right; }
 .sell-card .suggest-row {
   display: flex;

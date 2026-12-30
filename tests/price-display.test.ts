@@ -243,4 +243,39 @@ describe("畫面只顯示真實掛單價", () => {
     assertNoMedianWords(text);
     assertNoMedianWords(html);
   });
+
+  it("略過誤標時，浮窗第一眼寫出最低價與已略過", async () => {
+    const listings = [
+      listing(1, "chaos", "a"),
+      listing(5, "divine", "b"),
+      listing(65, "divine", "c"),
+      listing(87, "divine", "d"),
+      listing(120, "divine", "e"),
+    ];
+    const arranged = groupAndSortListings(listings, { view: "grouped", key: "price", dir: "asc" }, panel);
+    const sell = buildSellSummary({
+      total: listings.length,
+      listings: arranged.listings,
+      groups: arranged.groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 5,
+      panel,
+    });
+    const result = sampleResult();
+    result.listings = arranged.listings;
+    result.groups = arranged.groups;
+    result.total = listings.length;
+    result.sell = sell;
+    const text = await loadOverlay(result);
+    expect(text).toContain("最低 1 混沌石");
+    expect(text).toContain("（疑似誤標，已略過）");
+    expect(text).toContain("4 神聖石");
+    expect(text).not.toContain("64 神聖石");
+    const html = sellSpeechHtml(sell);
+    expect(html).toContain("最低 1 混沌石");
+    expect(html).toContain("（疑似誤標，已略過）");
+    expect(html).toContain("4 神聖石");
+  });
 });

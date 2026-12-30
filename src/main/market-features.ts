@@ -13,6 +13,7 @@ import {
   defaultWatchTarget,
   matchingListingIds,
   sellWatchAlertText,
+  sellWatchSuggestionText,
   staggerDelayMs,
   unseenWatchHits,
   watchExpired,
@@ -21,7 +22,7 @@ import {
   type WatchHit,
   type WatchKind,
 } from "../shared/watches";
-import { undercutPrice } from "../shared/sell";
+import { suggestSellFromListings, undercutPrice } from "../shared/sell";
 import type { PriceCheckResult, SearchFilters } from "../shared/types";
 import { logLine } from "./log";
 import type { TradeClient } from "./trade-client";
@@ -328,8 +329,9 @@ export class MarketFeatures {
       }
       if (hits.length) {
         const hit = hits[0];
+        const suggestion = watch.kind === "sell" ? suggestSellFromListings(found.listings, found.currencyPanel) : null;
         const text = watch.kind === "sell"
-          ? sellWatchAlertText(hit, undercutPrice(hit.amount))
+          ? sellWatchAlertText(hit, sellWatchSuggestionText(hit, suggestion, undercutPrice(hit.amount)))
           : `${watch.itemName} 降到 ${hit.text}，賣家 ${hit.seller || "未顯示"}`;
         watch.lastHitText = text;
         this.deps.onWatchAlert({

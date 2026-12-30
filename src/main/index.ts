@@ -1168,8 +1168,10 @@ async function captureScreenshots(dir: string): Promise<number> {
       .filter((listing) => listing.convertedAmount != null)
       .sort((left, right) => (left.convertedAmount || 0) - (right.convertedAmount || 0))[0];
     if (alertListing) {
-      const undercut = alertListing.amount > 1 ? alertListing.amount - 1 : alertListing.amount;
-      const text = `有人掛 ${alertListing.amount} ${alertListing.currencyName}了，建議改成 ${undercut}`;
+      const suggestion = lastPriceResult?.sell?.suggestedText || "";
+      const text = suggestion
+        ? `有人掛 ${alertListing.amount} ${alertListing.currencyName}了，建議改成 ${suggestion}`
+        : `有人掛 ${alertListing.amount} ${alertListing.currencyName}了，建議改成 ${alertListing.amount}`;
       sendMascot({
         mood: "happy",
         text,

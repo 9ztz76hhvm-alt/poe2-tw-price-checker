@@ -8,7 +8,8 @@ const { TradeClient } = require("../dist/main/trade-client.js");
 const { DEFAULT_SETTINGS } = require("../dist/shared/defaults.js");
 const { checkedMods, filtersWithoutMod, rankValuableMods, valuableSummary } = require("../dist/shared/valuable.js");
 const { listingCheaperThanListed, sellWatchAlertText, unseenWatchHits } = require("../dist/shared/watches.js");
-const { chaosValue, undercutPrice } = require("../dist/shared/sell.js");
+const { chaosValue, suggestSellFromListings, undercutPrice } = require("../dist/shared/sell.js");
+const { sellWatchSuggestionText } = require("../dist/shared/watches.js");
 
 const settings = { ...DEFAULT_SETTINGS };
 const client = new TradeClient(mkdtempSync(join(tmpdir(), "poe2-tw-features-")), () => settings);
@@ -24,6 +25,21 @@ await client.ensureData(true);
 const rare = await client.checkClipboardText(rareText);
 assert(rare.ok, "稀有戒指查價失敗");
 assert(String(rare.tradeUrl || "").startsWith("https://pathofexile.tw/"), "查價網址不是台服");
+const rareRanked = [...(rare.listings || [])]
+  .filter((listing) => listing.convertedAmount != null)
+  .sort((a, b) => (a.convertedAmount || 0) - (b.convertedAmount || 0));
+const rareShouldDrop = rareRanked.length >= 3
+  && (rareRanked[1].convertedAmount || 0) > 0
+  && (rareRanked[0].convertedAmount || 0) < (rareRanked[1].convertedAmount || 0) * 0.5;
+assert((rare.sell?.ignoredOutliers || 0) <= 1, "建議價略過了超過一筆掛單");
+assert((rare.sell?.ignoredOutliers || 0) === (rareShouldDrop ? 1 : 0), "建議價略過規則與最低／第二低不符");
+if (rareShouldDrop) {
+  assert(String(rare.sell?.speech || "").includes("疑似誤標，已略過"), "略過誤標時沒有寫出已略過");
+}
+if (rare.total === 5 && rare.sell?.lowestText === "1 混沌石" && rareRanked.some((listing) => listing.amount === 5 && listing.currency === "divine")) {
+  assert(rare.sell?.suggestedText === "4 神聖石", `戒指建議價應為 4 神聖石，實際是 ${rare.sell?.suggestedText}`);
+}
+console.log("ring sell:", rare.sell?.lowestText, rare.sell?.suggestedText, "ignored", rare.sell?.ignoredOutliers, rare.sell?.speech);
 
 const mods = checkedMods(rare.filters);
 assert(mods.length > 0, "沒有勾選詞綴");
@@ -65,7 +81,10 @@ const comparable = saved.listings.filter((listing) =>
   listingCheaperThanListed(listing, listed.amount, listed.currency, saved.currencyPanel),
 );
 console.log("sell watch listed:", listed, "cheaper:", comparable.length, "unseen:", hits.length);
-if (hits[0]) console.log("sell alert:", sellWatchAlertText(hits[0], undercutPrice(hits[0].amount)));
+if (hits[0]) {
+  const suggestion = suggestSellFromListings(saved.listings, saved.currencyPanel);
+  console.log("sell alert:", sellWatchAlertText(hits[0], sellWatchSuggestionText(hits[0], suggestion, undercutPrice(hits[0].amount))));
+}
 
 const bow = await client.checkClipboardText(bowText);
 assert(bow.ok, "稀有弓查價失敗");
