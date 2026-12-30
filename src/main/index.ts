@@ -30,6 +30,7 @@ import { titleLooksLikeGame } from "../shared/window-title";
 import { logDirectory, logFilePath, logLine } from "./log";
 import { loadSettings, saveSettings } from "./settings";
 import { runSmokeTest } from "./smoke";
+import { MarketFeatures } from "./market-features";
 import { TradeClient } from "./trade-client";
 import {
   checkForUpdates,
@@ -50,6 +51,8 @@ let overlay: BrowserWindow | null = null;
 let mascot: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let currencyWindow: BrowserWindow | null = null;
+let watchWindow: BrowserWindow | null = null;
+let features: MarketFeatures;
 let settings: AppSettings;
 let trade: TradeClient;
 let checking = false;
@@ -246,6 +249,41 @@ function showCurrencyPanel(): void {
   void refreshCurrencyPanel(false);
 }
 
+function createWatchWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 680,
+    height: 760,
+    show: false,
+    autoHideMenuBar: true,
+    title: "流亡黯道2台服查價 — 提醒清單",
+    webPreferences: {
+      preload: join(__dirname, "..", "preload", "index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.loadFile(rendererPath("watches.html"));
+  win.webContents.on("did-finish-load", () => {
+    broadcastUiSettings();
+    win.webContents.send("watch:state", features.watchState());
+  });
+  win.on("close", (event) => {
+    if (!(app as typeof app & { quitting?: boolean }).quitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+  return win;
+}
+
+function showWatchList(): void {
+  if (!watchWindow) watchWindow = createWatchWindow();
+  watchWindow.show();
+  watchWindow.focus();
+  watchWindow.webContents.send("watch:state", features.watchState());
+}
+
 async function refreshCurrencyPanel(force: boolean) {
   try {
     const panel = await trade.getCurrencyPanel(settings.league, force, undefined, (partial) => {
@@ -411,15 +449,20 @@ function mascotFromCheck(payload: { status: string; message?: string; result?: P
 }
 
 
-function notify(title: string, body: string): void {
+function notify(title: string, body: string, onClick?: () => void): boolean {
   try {
     if (Notification.isSupported()) {
-      new Notification({ title, body }).show();
+      const note = new Notification({ title, body });
+      if (onClick) note.on("click", onClick);
+      note.show();
+      tray?.setToolTip(`${title} — ${body}`);
+      return true;
     }
   } catch (error) {
     logLine("系統通知失敗", error instanceof Error ? error.message : String(error));
   }
   tray?.setToolTip(`${title} — ${body}`);
+  return false;
 }
 
 async function waitForItemText(previous: string, timeoutMs: number): Promise<string | null> {
@@ -687,6 +730,7 @@ function createTray(): void {
   const menu = Menu.buildFromTemplate([
     { label: "開啟設定", click: () => showSettings() },
     { label: "通貨比值", click: () => showCurrencyPanel() },
+    { label: "提醒清單", click: () => showWatchList() },
     { label: "用剪貼簿文字查價", click: () => void checkClipboardText() },
     { label: "檢查更新", click: () => void checkForUpdates() },
     { label: "開啟記錄檔", click: () => openLogFile() },
@@ -717,7 +761,7 @@ function createTray(): void {
 }
 
 function broadcastUiSettings(): void {
-  for (const win of [overlay, mascot, settingsWindow, currencyWindow]) {
+  for (const win of [overlay, mascot, settingsWindow, currencyWindow, watchWindow]) {
     if (win && !win.isDestroyed()) win.webContents.send("ui:settings", settings);
   }
 }
@@ -886,6 +930,32 @@ function setupIpc(): void {
     await checkClipboardText();
     return true;
   });
+  ipcMain.handle("valuable:run", async () => {
+    const report = await features.runValuable();
+    if (report.summary) {
+      sendMascot({
+        mood: "happy",
+        text: report.summary,
+        html: escapeHtml(report.summary),
+      });
+    }
+    return report;
+  });
+  ipcMain.on("valuable:cancel", () => features.cancelValuable());
+  ipcMain.handle("valuable:cache", async () => features.cachedValuable());
+  ipcMain.handle("watch:add", async (_event, input: { amount?: number; currency?: string; currencyName?: string }) => features.addWatch(input));
+  ipcMain.handle("watch:list", async () => features.watchState());
+  ipcMain.handle("watch:update", async (_event, id: string, patch: { targetAmount?: number; targetCurrency?: string; targetCurrencyName?: string; paused?: boolean }) => {
+    features.updateWatch(id, patch);
+    return features.watchState();
+  });
+  ipcMain.handle("watch:delete", async (_event, id: string) => {
+    features.deleteWatch(id);
+    return features.watchState();
+  });
+  ipcMain.handle("watch:interval", async (_event, minutes: number) => features.setIntervalMin(minutes));
+  ipcMain.handle("watch:resume", async () => features.resumePolling());
+  ipcMain.on("watch:open", () => showWatchList());
   ipcMain.handle("settings:open-log", async () => {
     openLogFile();
     return logFilePath();
@@ -1041,6 +1111,37 @@ async function captureScreenshots(dir: string): Promise<number> {
     if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
     await delay(500);
     await captureWindow(overlay, join(dir, "overlay-range-mods.png"));
+
+    clipboard.writeText(ring);
+    await checkClipboardText();
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
+    await delay(400);
+    const valuable = await features.runValuable();
+    sendMascot({ mood: "happy", text: valuable.summary, html: escapeHtml(valuable.summary) });
+    await delay(400);
+    await captureWindow(overlay, join(dir, "overlay-valuable-mods.png"));
+    await captureWindow(mascot, join(dir, "mascot-valuable-mods.png"));
+    await overlay?.webContents.executeJavaScript(`document.getElementById("watch-btn")?.click()`);
+    await delay(300);
+    await captureWindow(overlay, join(dir, "overlay-watch-form.png"));
+    await features.addWatch();
+    showWatchList();
+    await delay(400);
+    await captureWindow(watchWindow, join(dir, "watch-list.png"));
+    const alertListing = [...(lastPriceResult?.listings || [])]
+      .filter((listing) => listing.convertedAmount != null)
+      .sort((left, right) => (left.convertedAmount || 0) - (right.convertedAmount || 0))[0];
+    if (alertListing) {
+      const priceText = `${alertListing.amount} ${alertListing.currencyName}`;
+      sendMascot({
+        mood: "happy",
+        text: `${lastPriceResult?.item.displayName || lastPriceResult?.item.name || "物品"} 降到 ${priceText}，賣家 ${alertListing.account || "未顯示"}`,
+        html: `${escapeHtml(lastPriceResult?.item.displayName || lastPriceResult?.item.name || "物品")} 降到 <strong>${escapeHtml(priceText)}</strong><br/>賣家 ${escapeHtml(alertListing.account || "未顯示")}`,
+        tradeUrl: lastPriceResult?.tradeUrl || "",
+      });
+    }
+    await delay(400);
+    await captureWindow(mascot, join(dir, "mascot-watch-alert.png"));
     return 0;
   } catch (error) {
     logLine("截圖失敗", error instanceof Error ? error.message : String(error));
@@ -1085,6 +1186,31 @@ if (!gotLock) {
     app.setAppUserModelId("tw.poe2.pricecheck");
     settings = loadSettings();
     trade = new TradeClient(join(app.getPath("userData"), "trade-cache"), () => settings);
+    features = new MarketFeatures({
+      userData: () => app.getPath("userData"),
+      trade: () => trade,
+      lastResult: () => lastPriceResult,
+      lastItemText: () => lastItemText,
+      onValuableProgress: (progress) => overlay?.webContents.send("valuable:progress", progress),
+      onWatchAlert: (alert) => {
+        notify("降價提醒", alert.text, () => {
+          if (alert.tradeUrl.startsWith("https://pathofexile.tw/")) void shell.openExternal(alert.tradeUrl);
+        });
+        sendMascot({
+          mood: "happy",
+          text: alert.text,
+          html: `${escapeHtml(alert.itemName)} 降到 <strong>${escapeHtml(alert.priceText)}</strong><br/>賣家 ${escapeHtml(alert.seller || "未顯示")}`,
+          tradeUrl: alert.tradeUrl,
+        });
+      },
+      onWatchesChanged: (file) => {
+        watchWindow?.webContents.send("watch:state", file);
+        overlay?.webContents.send("watch:state", file);
+      },
+      smokeMode,
+      captureMode: Boolean(captureDir),
+    });
+    features.start();
     logLine("程式啟動", {
       version: app.getVersion(),
       smokeMode,
@@ -1156,6 +1282,12 @@ if (!gotLock) {
         tradeHotkeyRegistered: Boolean(registeredTradeHotkey && globalShortcut.isRegistered(settings.tradeHotkey)),
         getCurrencyPanel: () => trade.getCurrencyPanel(settings.league, false, ["divine", "chaos"]),
         getSettings: () => settings,
+        runValuable: () => features.runValuable(),
+        addWatch: () => features.addWatch(),
+        getWatches: () => features.watchState(),
+        showWatchList: () => showWatchList(),
+        getWatchWindow: () => watchWindow,
+        showToast: (title: string, body: string) => notify(title, body),
       });
       app.exit(code);
     }
@@ -1168,6 +1300,7 @@ if (!gotLock) {
 }
 
 app.on("will-quit", () => {
+  features?.stop();
   globalShortcut.unregisterAll();
 });
 

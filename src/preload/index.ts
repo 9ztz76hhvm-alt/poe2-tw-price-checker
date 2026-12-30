@@ -50,4 +50,24 @@ contextBridge.exposeInMainWorld("poe2", {
   mascotHover: (hovering: boolean) => ipcRenderer.send("mascot:hover", Boolean(hovering)),
   installUpdate: () => ipcRenderer.invoke("update:install"),
   openUpdateDownload: () => ipcRenderer.send("update:open-download"),
+  runValuable: () => ipcRenderer.invoke("valuable:run"),
+  cancelValuable: () => ipcRenderer.send("valuable:cancel"),
+  getValuableCache: () => ipcRenderer.invoke("valuable:cache"),
+  onValuableProgress: (handler: (payload: unknown) => void) => {
+    const listener = (_event: unknown, payload: unknown) => handler(payload);
+    ipcRenderer.on("valuable:progress", listener);
+    return () => ipcRenderer.removeListener("valuable:progress", listener);
+  },
+  addWatch: (input: unknown) => ipcRenderer.invoke("watch:add", input),
+  getWatches: () => ipcRenderer.invoke("watch:list"),
+  updateWatch: (id: string, patch: unknown) => ipcRenderer.invoke("watch:update", id, patch),
+  deleteWatch: (id: string) => ipcRenderer.invoke("watch:delete", id),
+  setWatchInterval: (minutes: number) => ipcRenderer.invoke("watch:interval", minutes),
+  resumeWatches: () => ipcRenderer.invoke("watch:resume"),
+  openWatchList: () => ipcRenderer.send("watch:open"),
+  onWatches: (handler: (payload: unknown) => void) => {
+    const listener = (_event: unknown, payload: unknown) => handler(payload);
+    ipcRenderer.on("watch:state", listener);
+    return () => ipcRenderer.removeListener("watch:state", listener);
+  },
 });

@@ -56,6 +56,7 @@ function actionButtons(payload) {
   if (payload.offerRelax) parts.push(`<button type="button" data-relax="1">放寬條件</button>`);
   if (payload.updateReady) parts.push(`<button type="button" data-install="1">重新啟動並更新</button>`);
   if (payload.updateDownload) parts.push(`<button type="button" data-download="1">打開下載頁</button>`);
+  if (payload.tradeUrl) parts.push(`<button type="button" data-trade="${escapeHtml(payload.tradeUrl)}">在交易站開啟</button>`);
   return parts.join("");
 }
 
@@ -83,6 +84,8 @@ function bindActions() {
         window.poe2.openUpdateDownload();
       } else if (button.dataset.open) {
         window.poe2.openFullOverlay();
+      } else if (button.dataset.trade) {
+        window.poe2.openTrade(button.dataset.trade);
       }
     });
   });

@@ -25,6 +25,7 @@ export function listingsFromFetch(rows: Array<FetchRow | null>, catalog: Catalog
     }
     const currency = row.listing.price.currency;
     listings.push({
+      id: row.id,
       amount: row.listing.price.amount,
       currency,
       currencyName: catalog.currencyNameById.get(currency) || currency,

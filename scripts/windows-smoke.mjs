@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const root = process.cwd();
 const unpackedDir = join(root, "release", "win-unpacked");
-const timeoutMs = Number(process.env.SMOKE_TIMEOUT_MS || 360000);
+const timeoutMs = Number(process.env.SMOKE_TIMEOUT_MS || 540000);
 
 function findAppExe(dir) {
   const names = readdirSync(dir).filter((name) => name.toLowerCase().endsWith(".exe"));
@@ -102,6 +102,9 @@ async function smokeLaunch(exePath, label) {
   }
   if (!report.realPricesOk || !report.headlineConvertedOk || !report.baseModeOk) {
     throw new Error(`${label} 煙霧測試沒有通過真實掛單價、跨通貨最低價或底材模式檢查`);
+  }
+  if (!report.valuableOk || !report.watchOk || !report.toastOk) {
+    throw new Error(`${label} 煙霧測試沒有通過最值錢的詞、降價提醒或系統通知`);
   }
   if (process.platform === "win32" && report.elevated === true && !report.sandboxDisabledForElevation) {
     throw new Error(`${label} 以系統管理員執行時沒有關閉 Chromium 沙箱`);

@@ -7,7 +7,7 @@ import { defaultSearchFilters } from "../shared/filters";
 import { parseItemText } from "../shared/parser";
 import { buildTradeQuery, currencyIdForItem, tradeSearchUrl } from "../shared/query";
 import { buildSellSummary, shouldOfferRelax } from "../shared/sell";
-import { groupAndSortListings } from "../shared/sort";
+import { applyConversion, groupAndSortListings } from "../shared/sort";
 import { listingsFromFetch, quotesFromExchange } from "../shared/prices";
 import { RateLimiter } from "../shared/rate-limit";
 import type {
@@ -16,6 +16,7 @@ import type {
   CurrencyPanel,
   ExchangeQuote,
   PriceCheckResult,
+  PriceListing,
   SearchFilters,
   SortPreference,
   TradeLeague,
@@ -185,6 +186,48 @@ export class TradeClient {
       currencyPanel,
       usedStatCount: built.usedStats.length,
       sell,
+    };
+  }
+
+  async searchSaved(
+    text: string,
+    filters: SearchFilters,
+    league?: string,
+  ): Promise<{
+    league: string;
+    total: number;
+    queryId: string;
+    tradeUrl: string;
+    listings: PriceListing[];
+    lowestText: string;
+    lowestExalted: number | null;
+    currencyPanel?: CurrencyPanel;
+  }> {
+    await this.ensureData();
+    const catalog = this.getCatalog();
+    const settings = this.getSettings();
+    const item = parseItemText(text, catalog);
+    const resolvedLeague = league || settings.league || this.leagues[0]?.id || "標準模式";
+    const built = buildTradeQuery(item, catalog, settings, filters);
+    const search = await this.search(resolvedLeague, built.body);
+    const ids = (search.result || []).slice(0, settings.fetchCount);
+    const rawListings = ids.length ? await this.fetchListings(search.id, ids, catalog) : [];
+    const needed = [...new Set(rawListings.map((listing) => listing.currency).concat(["divine", "chaos", "exalted"]))];
+    const currencyPanel = await this.getCurrencyPanel(resolvedLeague, false, needed).catch(() => this.currencyCache?.panel);
+    const listings = applyConversion(rawListings, currencyPanel);
+    const priced = listings
+      .filter((listing) => listing.convertedAmount != null && Number.isFinite(listing.convertedAmount))
+      .sort((left, right) => (left.convertedAmount || 0) - (right.convertedAmount || 0));
+    const lowest = priced[0];
+    return {
+      league: resolvedLeague,
+      total: search.total || 0,
+      queryId: search.id,
+      tradeUrl: search.id ? tradeSearchUrl(resolvedLeague, search.id) : tradeSearchHome(resolvedLeague),
+      listings,
+      lowestText: lowest ? `${lowest.amount} ${lowest.currencyName}` : "",
+      lowestExalted: lowest?.convertedAmount ?? null,
+      currencyPanel,
     };
   }
 

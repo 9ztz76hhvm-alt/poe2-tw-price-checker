@@ -1,0 +1,11 @@
+.watch {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 12px 0;
+  background: var(--panel);
+}
+.watch h2 { margin: 0 0 8px; }
+.watch .meta { color: var(--muted); font-size: calc(var(--font) * 0.9); }
+.watch .row { flex-wrap: wrap; }
+.watch input, .watch select, #interval { width: 140px; min-width: 88px; }

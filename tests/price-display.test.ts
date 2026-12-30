@@ -139,6 +139,12 @@ async function loadOverlay(result: PriceCheckResult) {
     setSearchMode: async () => result,
     copyText: async () => undefined,
     relaxSearch: async () => result,
+    runValuable: async () => null,
+    cancelValuable: () => undefined,
+    getValuableCache: async () => null,
+    onValuableProgress: () => undefined,
+    addWatch: async () => undefined,
+    openWatchList: () => undefined,
   };
   window.eval(readFileSync(join(rendererDir, "font.js"), "utf8"));
   window.eval(readFileSync(join(rendererDir, "overlay.js"), "utf8"));

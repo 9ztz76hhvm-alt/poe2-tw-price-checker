@@ -1,6 +1,6 @@
 {
   "name": "poe2-tw-pricecheck",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "流亡黯道2台服查價",
   "author": "流亡黯道2台服查價",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "live-check": "npm run build && node scripts/live-check.mjs && node scripts/live-filters.mjs",
+    "live-features": "npm run build && node scripts/live-features.mjs",
     "smoke": "npm run build && electron . -- --smoke-test",
     "smoke:win": "node scripts/windows-smoke.mjs",
     "dist:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",

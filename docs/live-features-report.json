@@ -1,0 +1,77 @@
+{
+  "league": "瓦爾克拉斯征服者",
+  "baselineTotal": 5,
+  "baselineLowest": "1 混沌石",
+  "valuable": [
+    {
+      "key": "implicit-0-implicit.stat_3917489142",
+      "text": "增加 12% 找到的物品稀有度",
+      "total": 10,
+      "lowestText": "1 混沌石",
+      "lowestExalted": 50,
+      "countGain": 5,
+      "priceDrop": 0,
+      "explanation": "拿掉這條→ 10 筆、最低 1 混沌石",
+      "valuable": false
+    },
+    {
+      "key": "explicit-1-explicit.stat_3299347043",
+      "text": "+48 最大生命",
+      "total": 14,
+      "lowestText": "1 混沌石",
+      "lowestExalted": 50,
+      "countGain": 9,
+      "priceDrop": 0,
+      "explanation": "拿掉這條→ 14 筆、最低 1 混沌石",
+      "valuable": false
+    },
+    {
+      "key": "explicit-2-explicit.stat_3372524247",
+      "text": "+28% 火焰抗性",
+      "total": 37,
+      "lowestText": "1 混沌石",
+      "lowestExalted": 50,
+      "countGain": 32,
+      "priceDrop": 0,
+      "explanation": "拿掉這條→ 37 筆、最低 1 混沌石",
+      "valuable": true
+    },
+    {
+      "key": "explicit-3-explicit.stat_4220027924",
+      "text": "+25% 冰冷抗性",
+      "total": 30,
+      "lowestText": "1 混沌石",
+      "lowestExalted": 50,
+      "countGain": 25,
+      "priceDrop": 0,
+      "explanation": "拿掉這條→ 30 筆、最低 1 混沌石",
+      "valuable": false
+    },
+    {
+      "key": "explicit-4-explicit.stat_3917489142",
+      "text": "增加 14% 找到的物品稀有度",
+      "total": 22,
+      "lowestText": "1 混沌石",
+      "lowestExalted": 50,
+      "countGain": 17,
+      "priceDrop": 0,
+      "explanation": "拿掉這條→ 22 筆、最低 1 混沌石",
+      "valuable": false
+    }
+  ],
+  "summary": "最值錢的是「+28% 火焰抗性」。拿掉這條→ 37 筆、最低 1 混沌石",
+  "watchTarget": {
+    "amount": 1,
+    "currency": "chaos",
+    "currencyName": "混沌石"
+  },
+  "watchMatches": [
+    {
+      "id": "3c6a3049bd613ab6022d928a4ac47b661f48610a66782e1c84ba061b8b86d67b",
+      "amount": 1,
+      "currency": "混沌石",
+      "seller": "lintkey#9019"
+    }
+  ],
+  "tradeUrl": "https://pathofexile.tw/trade2/search/poe2/%E7%93%A6%E7%88%BE%E5%85%8B%E6%8B%89%E6%96%AF%E5%BE%81%E6%9C%8D%E8%80%85/H4sIAAAAAAAAA32R226DMAyG38XXaCLGLE1fZVQoA1eKxmk5TK1Q3n0p3SYQYjc5-M_n37FncF774OA8wzh5Mw5wBsdNsPq9Y4jZoif5bQZ_nzipemghg6vpPNunYNoUNv3Umcb4lwdQF0pIOilBmN5-6S7ww6E3Kb3AGLMfiG8bCJUqSOZU7CA6HUKFxBIJSe4gPIQIMc9RKqQ9VB46_fMnivESL9lvj6qgRCuqUApSVXhFgWktcrlu3LOh9eq-Olptjb9vppJCaSCpOODPYKaeB38Eh4FrNzYf7N1fiXkGvb6lfUnRG9cc0M1obZg8txv3q-7cYh_jN6wxCoQ0AgAA"
+}

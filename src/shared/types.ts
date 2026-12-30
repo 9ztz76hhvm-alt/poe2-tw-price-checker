@@ -187,6 +187,7 @@ export interface SearchFilters {
 }
 
 export interface PriceListing {
+  id?: string;
   amount: number;
   currency: string;
   currencyName: string;

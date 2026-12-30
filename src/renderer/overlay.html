@@ -35,6 +35,27 @@
           <section id="headline" class="headline" aria-live="polite">
             <p class="muted">準備中…</p>
           </section>
+          <section id="tools" class="tools" hidden>
+            <div class="tool-row">
+              <button id="valuable-btn" type="button">最值錢的詞</button>
+              <button id="valuable-cancel" type="button" hidden>取消</button>
+              <button id="watch-btn" type="button">加入提醒</button>
+              <button id="watch-list-btn" type="button">提醒清單</button>
+            </div>
+            <p id="tool-status" class="hint"></p>
+            <div id="valuable-panel" class="valuable-panel" hidden></div>
+            <div id="watch-form" class="watch-form" hidden>
+              <label>目標價 <input id="watch-amount" type="number" min="0.01" step="0.01" /></label>
+              <label>通貨
+                <select id="watch-currency">
+                  <option value="exalted">崇高石</option>
+                  <option value="chaos">混沌石</option>
+                  <option value="divine">神聖石</option>
+                </select>
+              </label>
+              <button id="watch-save" type="button">儲存提醒</button>
+            </div>
+          </section>
           <section id="results" class="results">
             <p class="muted">查到的掛單會顯示在這裡。</p>
           </section>

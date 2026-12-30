@@ -14,6 +14,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body {
   margin: 0;
   width: 100%;
@@ -154,6 +155,35 @@ button.relax-btn { background: #6a5334; color: var(--gold); }
   min-height: 132px;
   padding: 14px 16px 8px;
 }
+
+.tools {
+  flex: 0 0 auto;
+  padding: 0 16px 8px;
+}
+.tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tool-row button, .watch-form button {
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.valuable-panel, .watch-form {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid #3a2e22;
+  border-radius: 6px;
+}
+.valuable-row { margin: 6px 0; }
+.valuable-row.win { color: var(--gold); font-weight: 700; }
+.watch-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+.watch-form input, .watch-form select { width: auto; min-width: 88px; }
 
 .results {
   flex: 1 1 auto;

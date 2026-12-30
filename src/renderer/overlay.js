@@ -10,6 +10,17 @@ const detailsToggle = document.getElementById("details-toggle");
 const closeBtn = document.getElementById("close");
 const currencyBtn = document.getElementById("currency");
 const modeToggle = document.getElementById("mode-toggle");
+const toolsEl = document.getElementById("tools");
+const toolStatusEl = document.getElementById("tool-status");
+const valuableBtn = document.getElementById("valuable-btn");
+const valuableCancelBtn = document.getElementById("valuable-cancel");
+const valuablePanel = document.getElementById("valuable-panel");
+const watchBtn = document.getElementById("watch-btn");
+const watchListBtn = document.getElementById("watch-list-btn");
+const watchForm = document.getElementById("watch-form");
+const watchAmount = document.getElementById("watch-amount");
+const watchCurrency = document.getElementById("watch-currency");
+const watchSave = document.getElementById("watch-save");
 
 let currentTradeUrl = "";
 let currentResult = null;
@@ -72,6 +83,7 @@ window.poe2.onOverlayState((payload) => {
     titleEl.textContent = "查價中";
     subtitleEl.textContent = "台服 · 只比對詞綴相同的掛單";
     footerEl.hidden = true;
+    toolsEl.hidden = true;
     currentTradeUrl = "";
     renderModeToggle(currentFilters);
     headlineEl.innerHTML = `<p class="status-line muted">${escapeHtml(payload.message || "查詢中…")}</p>`;
@@ -82,6 +94,7 @@ window.poe2.onOverlayState((payload) => {
     titleEl.textContent = "查價失敗";
     subtitleEl.textContent = "台服 · 只比對詞綴相同的掛單";
     footerEl.hidden = true;
+    toolsEl.hidden = true;
     currentTradeUrl = "";
     headlineEl.innerHTML = `<p class="error">${escapeHtml(payload.message || "未知錯誤")}</p>`;
     resultsEl.innerHTML = `<div class="skeleton">這次沒有掛單可顯示。</div>`;
@@ -116,6 +129,9 @@ function renderResult(result, searching) {
   renderAdvanced(item, currentFilters, currentSort, result);
   currentTradeUrl = result.tradeUrl || "";
   footerEl.hidden = !currentTradeUrl;
+  toolsEl.hidden = false;
+  watchForm.hidden = true;
+  void restoreValuable();
   resultsEl.scrollTop = resultsScroll;
   filtersEl.scrollTop = filtersScroll;
 }
@@ -590,6 +606,78 @@ function escapeHtml(value) {
 }
 function clone(value) {
   return JSON.parse(JSON.stringify(value || {}));
+}
+
+valuableBtn.addEventListener("click", async () => {
+  valuableBtn.disabled = true;
+  valuableCancelBtn.hidden = false;
+  toolStatusEl.textContent = "開始逐條查，會遵守交易站流量限制。";
+  try {
+    const report = await window.poe2.runValuable();
+    renderValuable(report);
+  } catch (error) {
+    toolStatusEl.textContent = error && error.message ? error.message : String(error);
+  } finally {
+    valuableBtn.disabled = false;
+    valuableCancelBtn.hidden = true;
+  }
+});
+valuableCancelBtn.addEventListener("click", () => window.poe2.cancelValuable());
+watchBtn.addEventListener("click", () => {
+  const sell = (currentResult && currentResult.sell) || {};
+  const lowest = Number(sell.lowestAmount);
+  watchAmount.value = Number.isFinite(lowest) && lowest > 1 ? String(Math.round((lowest - 1) * 100) / 100) : String(Number.isFinite(lowest) && lowest > 0 ? lowest : 1);
+  const currency = sell.headlineCurrency || "exalted";
+  if (![...watchCurrency.options].some((option) => option.value === currency)) {
+    const option = document.createElement("option");
+    option.value = currency;
+    option.textContent = sell.headlineCurrencyName || currency;
+    watchCurrency.appendChild(option);
+  }
+  watchCurrency.value = currency;
+  watchForm.hidden = false;
+  toolStatusEl.textContent = "預設是目前最低價減 1，可以改。";
+});
+watchSave.addEventListener("click", async () => {
+  watchSave.disabled = true;
+  try {
+    await window.poe2.addWatch({
+      amount: Number(watchAmount.value),
+      currency: watchCurrency.value,
+      currencyName: watchCurrency.selectedOptions[0] ? watchCurrency.selectedOptions[0].textContent : watchCurrency.value,
+    });
+    watchForm.hidden = true;
+    toolStatusEl.textContent = "已加入提醒。之後有更低或達標的新掛單會通知你。";
+  } catch (error) {
+    toolStatusEl.textContent = error && error.message ? error.message : String(error);
+  } finally {
+    watchSave.disabled = false;
+  }
+});
+watchListBtn.addEventListener("click", () => window.poe2.openWatchList());
+window.poe2.onValuableProgress((progress) => {
+  if (!progress) return;
+  toolStatusEl.textContent = progress.report ? "" : progress.message || "";
+  valuableCancelBtn.hidden = !progress.running;
+  if (progress.report) renderValuable(progress.report);
+});
+
+async function restoreValuable() {
+  const report = await window.poe2.getValuableCache();
+  if (report) renderValuable(report);
+  else {
+    valuablePanel.hidden = true;
+    valuablePanel.innerHTML = "";
+  }
+}
+
+function renderValuable(report) {
+  if (!report) return;
+  valuablePanel.hidden = false;
+  const rows = (report.rows || []).map((row) =>
+    `<div class="valuable-row ${row.valuable ? "win" : ""}">${row.valuable ? "最值錢 · " : ""}${escapeHtml(row.text)}：${escapeHtml(row.explanation)}</div>`,
+  );
+  valuablePanel.innerHTML = `<p>${escapeHtml(report.summary || "")}</p>${rows.join("")}`;
 }
 
 window.measureFilterAnchor = function measureFilterAnchor() {

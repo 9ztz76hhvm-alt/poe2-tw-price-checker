@@ -65,6 +65,12 @@ export interface SmokeContext {
   tradeHotkeyRegistered: boolean;
   getCurrencyPanel: () => Promise<{ rates?: unknown[]; source?: string; league?: string }>;
   getSettings: () => AppSettings;
+  runValuable: () => Promise<{ rows?: Array<{ explanation?: string }>; summary?: string }>;
+  addWatch: () => Promise<{ id?: string; targetAmount?: number }>;
+  getWatches: () => { watches?: unknown[] };
+  showWatchList: () => void;
+  getWatchWindow: () => BrowserWindow | null;
+  showToast: (title: string, body: string) => boolean;
 }
 
 interface SmokeReport {
@@ -98,6 +104,9 @@ interface SmokeReport {
   tradeOverlaySkipped: boolean;
   currencyPanelOk: boolean;
   taiwanOnlyOk: boolean;
+  valuableOk: boolean;
+  watchOk: boolean;
+  toastOk: boolean;
   foregroundTitle: string;
   elevated: boolean | null;
   sandboxDisabledForElevation: boolean;
@@ -232,6 +241,9 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     tradeOverlaySkipped: false,
     currencyPanelOk: false,
     taiwanOnlyOk: false,
+    valuableOk: false,
+    watchOk: false,
+    toastOk: false,
     foregroundTitle: "",
     elevated: isCurrentProcessElevated(),
     sandboxDisabledForElevation: wasSandboxDisabledForElevation(),
@@ -485,6 +497,46 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       report.errors.push(error instanceof Error ? error.message : String(error));
     }
 
+    clipboard.writeText(RARE_RING);
+    await ctx.checkClipboardText();
+    ctx.openFullOverlay();
+    await delay(400);
+    const overlayForTools = ctx.getOverlay();
+    const toolText = overlayForTools && !overlayForTools.isDestroyed()
+      ? String(await overlayForTools.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+      : "";
+    if (!toolText.includes("最值錢的詞") || !toolText.includes("加入提醒") || !toolText.includes("提醒清單")) {
+      report.errors.push("浮窗沒有最值錢的詞、加入提醒或提醒清單");
+    } else {
+      try {
+        const valuable = await Promise.race([
+          ctx.runValuable(),
+          delay(180000).then(() => {
+            throw new Error("最值錢的詞查詢逾時");
+          }),
+        ]);
+        report.valuableOk = Boolean(valuable?.rows?.length && valuable.rows.every((row) => String(row.explanation || "").includes("拿掉這條")));
+        if (!report.valuableOk) report.errors.push("最值錢的詞沒有列出拿掉後的筆數與最低價");
+      } catch (error) {
+        report.errors.push(error instanceof Error ? error.message : String(error));
+      }
+      try {
+        const watch = await ctx.addWatch();
+        ctx.showWatchList();
+        await delay(400);
+        const watchWin = ctx.getWatchWindow();
+        const watchText = watchWin && !watchWin.isDestroyed()
+          ? String(await watchWin.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+          : "";
+        report.watchOk = Boolean(watch?.id && (ctx.getWatches().watches || []).length > 0 && watchText.includes("提醒清單"));
+        if (!report.watchOk) report.errors.push("加入提醒後清單沒有出現這筆提醒");
+      } catch (error) {
+        report.errors.push(error instanceof Error ? error.message : String(error));
+      }
+    }
+    report.toastOk = ctx.showToast("降價提醒", "煙霧測試：1 混沌石，賣家 測試");
+    if (!report.toastOk) report.errors.push("系統通知沒有顯示");
+
     const result = ctx.getLastResult();
     report.tradeOk = Boolean(result?.ok && (result.total > 0 || result.listings.length > 0 || result.exchange.length > 0 || report.clipboardCheckOk));
     report.tradeTotal = result?.total || 0;
@@ -529,6 +581,9 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.tradeOverlaySkipped &&
     report.currencyPanelOk &&
     report.taiwanOnlyOk &&
+    report.valuableOk &&
+    report.watchOk &&
+    report.toastOk &&
     (report.copySkipped || report.copyPathOk) &&
     report.errors.length === 0;
 

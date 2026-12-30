@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-font="large">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+    <title>提醒清單</title>
+    <link rel="stylesheet" href="settings.css" />
+    <link rel="stylesheet" href="watches.css" />
+  </head>
+  <body>
+    <h1>提醒清單</h1>
+    <p class="lead">只查台服交易站。預設每 5 分鐘看一次，最少 3 分鐘，最多 10 筆。交易站出錯時會先暫停。</p>
+    <p id="status" class="hint">尚未讀取</p>
+    <label>檢查間隔（分鐘）
+      <input id="interval" type="number" min="3" value="5" />
+    </label>
+    <div class="row">
+      <button id="save-interval" type="button">儲存間隔</button>
+      <button id="resume" type="button">繼續檢查</button>
+    </div>
+    <div id="list"></div>
+    <script src="font.js"></script>
+    <script src="watches.js"></script>
+  </body>
+</html>
