@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  --bg: rgba(18, 16, 14, 0.96);
+  --bg: rgba(18, 16, 14, 0.97);
   --line: #5a4630;
   --gold: #e0c07a;
   --text: #f3ead7;
@@ -32,10 +32,12 @@ header {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 12px 8px;
+  padding: 10px 12px 8px;
   border-bottom: 1px solid #3a2e22;
+  -webkit-app-region: drag;
 }
 
+.header-actions { display: flex; gap: 6px; align-items: center; -webkit-app-region: no-drag; }
 .title { font-size: 16px; color: var(--gold); font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
@@ -46,6 +48,12 @@ button {
   font-size: 20px;
   cursor: pointer;
 }
+button.text-btn {
+  font-size: 12px;
+  border: 1px solid var(--line);
+  padding: 2px 8px;
+  color: var(--gold);
+}
 
 main {
   padding: 10px 12px 12px;
@@ -53,9 +61,10 @@ main {
   flex: 1;
 }
 
-.muted { color: var(--muted); }
+.muted, .hint { color: var(--muted); }
 .error { color: var(--bad); }
 .ok { color: var(--good); }
+.status-line { font-size: 12px; margin: 0 0 8px; }
 
 .summary, .notes, .mods {
   font-size: 12px;
@@ -73,8 +82,48 @@ main {
   background: #241c16;
   border: 1px solid #3d3024;
 }
-
 .price-hero strong { color: var(--gold); font-size: 18px; }
+
+.section {
+  border: 1px solid #3a2e22;
+  margin: 0 0 8px;
+  padding: 8px;
+}
+.section h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--gold);
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+}
+label.field, .check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+label.field { flex-direction: column; align-items: stretch; }
+select, input[type="number"] {
+  width: 100%;
+  background: #241c16;
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 3px 6px;
+  font: inherit;
+}
+.mod-row {
+  display: grid;
+  grid-template-columns: 18px 42px 1fr 58px 58px;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.mod-row .kind { color: var(--muted); }
+.mod-row.unmatched { opacity: 0.7; }
 
 table {
   width: 100%;
@@ -87,10 +136,24 @@ th, td {
   border-bottom: 1px solid #2c241c;
 }
 th { color: var(--muted); font-weight: 600; }
+th.sortable { cursor: pointer; color: var(--gold); }
+.group {
+  margin: 0 0 10px;
+  padding: 6px 0 0;
+}
+.group h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--gold);
+}
 
 .footer {
   padding: 8px 12px 10px;
   border-top: 1px solid #3a2e22;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
 }
 .footer button.link {
   font-size: 12px;

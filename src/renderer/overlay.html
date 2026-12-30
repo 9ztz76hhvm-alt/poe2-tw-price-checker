@@ -13,13 +13,17 @@
           <div id="title" class="title">查價</div>
           <div id="subtitle" class="subtitle">台服市集</div>
         </div>
-        <button id="close" type="button" aria-label="關閉">×</button>
+        <div class="header-actions">
+          <button id="currency" type="button" class="text-btn" title="通貨比值">比值</button>
+          <button id="close" type="button" aria-label="關閉">×</button>
+        </div>
       </header>
       <main id="content">
         <p class="muted">準備中…</p>
       </main>
       <footer id="footer" class="footer" hidden>
         <button class="link" id="open-trade" type="button">在交易站開啟這次搜尋</button>
+        <span class="hint">Esc 關閉 · 改條件會自動重查</span>
       </footer>
     </div>
     <script src="overlay.js"></script>

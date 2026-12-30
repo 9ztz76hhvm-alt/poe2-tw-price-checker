@@ -1,6 +1,6 @@
 {
   "name": "poe2-tw-pricecheck",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Path of Exile 2 Taiwan server price checker overlay",
   "author": "poe2-tw-pricecheck contributors",
   "license": "MIT",
@@ -11,7 +11,7 @@
     "start": "npm run build && electron .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "live-check": "npm run build && node scripts/live-check.mjs",
+    "live-check": "npm run build && node scripts/live-check.mjs && node scripts/live-filters.mjs",
     "smoke": "npm run build && electron . -- --smoke-test",
     "smoke:win": "node scripts/windows-smoke.mjs",
     "dist:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",

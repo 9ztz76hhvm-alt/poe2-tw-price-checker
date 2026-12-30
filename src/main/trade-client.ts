@@ -1,15 +1,22 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { TRADE_HOST, USER_AGENT } from "../shared/defaults";
+import { COMMON_CURRENCY_IDS, TRADE_HOST, USER_AGENT } from "../shared/defaults";
 import { buildCatalog } from "../shared/catalog";
+import { buildCurrencyPanel, emptyCurrencyPanel } from "../shared/currency";
+import { defaultSearchFilters, relaxFilters } from "../shared/filters";
 import { parseItemText } from "../shared/parser";
 import { buildTradeQuery, currencyIdForItem, relaxQuery, tradeSearchUrl } from "../shared/query";
-import { groupPrices, listingsFromFetch, quotesFromExchange } from "../shared/prices";
+import { groupAndSortListings } from "../shared/sort";
+import { listingsFromFetch, quotesFromExchange } from "../shared/prices";
 import { RateLimiter } from "../shared/rate-limit";
 import type {
   AppSettings,
   Catalog,
+  CurrencyPanel,
+  ExchangeQuote,
   PriceCheckResult,
+  SearchFilters,
+  SortPreference,
   TradeLeague,
 } from "../shared/types";
 
@@ -25,6 +32,7 @@ interface CacheBundle {
 export class TradeClient {
   private catalog: Catalog | null = null;
   private leagues: TradeLeague[] = [];
+  private currencyCache: { league: string; fetchedAt: number; panel: CurrencyPanel } | null = null;
   private readonly searchLimit = new RateLimiter();
   private readonly fetchLimit = new RateLimiter();
   private readonly exchangeLimit = new RateLimiter();
@@ -79,28 +87,33 @@ export class TradeClient {
     this.applyBundle(bundle);
   }
 
-  async checkClipboardText(text: string): Promise<PriceCheckResult> {
+  async checkClipboardText(text: string, filters?: SearchFilters, options?: { relax?: boolean }): Promise<PriceCheckResult> {
     await this.ensureData();
     const catalog = this.getCatalog();
     const settings = this.getSettings();
     const item = parseItemText(text, catalog);
     const notes: string[] = [...item.warnings];
     const league = settings.league || this.leagues[0]?.id || "標準模式";
+    const sort = currentSort(settings);
+    let activeFilters = filters || defaultSearchFilters(item, settings);
 
     const currencyId = currencyIdForItem(item, catalog);
     const exchange = currencyId ? await this.lookupExchange(league, currencyId) : [];
 
-    let built = buildTradeQuery(item, catalog, settings);
+    let built = buildTradeQuery(item, catalog, settings, activeFilters);
     let search = await this.search(league, built.body);
     let relaxed = false;
-    if ((search.total || 0) === 0 && built.usedStats.length > 0) {
+    const allowRelax = options?.relax !== false && !filters;
+    if ((search.total || 0) === 0 && built.usedStats.length > 0 && allowRelax) {
       built = relaxQuery(built);
+      activeFilters = relaxFilters(activeFilters);
       search = await this.search(league, built.body);
       relaxed = true;
       notes.push("原本的詞綴條件沒有掛單，已改查同基底。");
     }
-    if ((search.total || 0) === 0 && currencyId && settings.status === "securable") {
-      const fallback = buildTradeQuery(item, catalog, { ...settings, status: "available" });
+    if ((search.total || 0) === 0 && currencyId && activeFilters.status === "securable") {
+      activeFilters = { ...activeFilters, status: "available" };
+      const fallback = buildTradeQuery(item, catalog, settings, activeFilters);
       search = await this.search(league, fallback.body);
       built = fallback;
       if ((search.total || 0) > 0) {
@@ -109,13 +122,20 @@ export class TradeClient {
     }
 
     const ids = (search.result || []).slice(0, settings.fetchCount);
-    const listings = ids.length ? await this.fetchListings(search.id, ids, catalog) : [];
+    const rawListings = ids.length ? await this.fetchListings(search.id, ids, catalog) : [];
+    const needed = [...new Set(rawListings.map((listing) => listing.currency).concat(["divine", "chaos", "exalted"]))];
+    const currencyPanel = await this.getCurrencyPanel(league, false, needed).catch((error) => {
+      notes.push(error instanceof Error ? error.message : "通貨比值暫時讀不到。");
+      return this.currencyCache?.panel;
+    });
+    const arranged = groupAndSortListings(rawListings, sort, currencyPanel);
     if (search.total === 10000) {
       notes.push("交易站回傳的筆數上限為 10000，實際掛單可能更多。");
     }
     if (item.rarity === "currency" && exchange.length) {
       notes.push("通貨以交易所報價為準。物品掛單可能是整組標價，不能直接當成單顆價格。");
     }
+    notes.push("掛單預設依通貨分組，各組內由低到高。換算崇高石僅供對照。");
 
     return {
       ok: true,
@@ -124,13 +144,77 @@ export class TradeClient {
       total: search.total || 0,
       queryId: search.id,
       tradeUrl: search.id ? tradeSearchUrl(league, search.id) : undefined,
-      listings,
-      groups: groupPrices(listings),
+      listings: arranged.listings,
+      groups: arranged.groups,
       exchange,
       querySummary: built.summary,
       relaxed,
       notes,
+      filters: activeFilters,
+      sort,
+      currencyPanel,
+      usedStatCount: built.usedStats.length,
     };
+  }
+
+  async searchForTradeUrl(text: string): Promise<{ url: string; league: string; queryId?: string }> {
+    await this.ensureData();
+    const catalog = this.getCatalog();
+    const settings = this.getSettings();
+    const item = parseItemText(text, catalog);
+    const league = settings.league || this.leagues[0]?.id || "標準模式";
+    const filters = defaultSearchFilters(item, settings);
+    const built = buildTradeQuery(item, catalog, settings, filters);
+    const search = await this.search(league, built.body);
+    if (search.id) return { url: tradeSearchUrl(league, search.id), league, queryId: search.id };
+    return { url: tradeSearchHome(league), league };
+  }
+
+  async getCurrencyPanel(league?: string, force = false, onlyIds?: string[]): Promise<CurrencyPanel> {
+    await this.ensureData();
+    const catalog = this.getCatalog();
+    const settings = this.getSettings();
+    const resolved = league || settings.league || this.leagues[0]?.id || "標準模式";
+    const maxAgeMs = 5 * 60 * 1000;
+    const wanted = (onlyIds && onlyIds.length ? onlyIds : [...COMMON_CURRENCY_IDS]).filter((id) => id !== "exalted");
+    if (
+      !force &&
+      this.currencyCache &&
+      this.currencyCache.league === resolved &&
+      Date.now() - this.currencyCache.fetchedAt < maxAgeMs &&
+      wanted.every((id) => this.currencyCache?.panel.rates.some((rate) => rate.id === id && !rate.missing) || this.currencyCache?.panel.rates.some((rate) => rate.id === id))
+    ) {
+      return this.currencyCache.panel;
+    }
+    const quotesByWant: Record<string, ExchangeQuote[]> = {};
+    const previous = this.currencyCache?.league === resolved ? this.currencyCache.panel : undefined;
+    for (const id of wanted) {
+      quotesByWant[id] = await this.lookupExchange(resolved, id);
+    }
+    if (previous) {
+      for (const rate of previous.rates) {
+        if (!quotesByWant[rate.id] && rate.id !== "exalted") {
+          quotesByWant[rate.id] = rate.sampleRatio
+            ? [{
+                want: rate.id,
+                wantName: rate.name,
+                have: rate.sampleHave || "exalted",
+                haveName: rate.sampleHaveName || "崇高石",
+                ratio: rate.sampleRatio,
+                stock: rate.stock,
+                account: "",
+              }]
+            : [];
+        }
+      }
+    }
+    const panel = buildCurrencyPanel(resolved, catalog, quotesByWant);
+    this.currencyCache = { league: resolved, fetchedAt: Date.now(), panel };
+    return panel;
+  }
+
+  peekCurrencyPanel(): CurrencyPanel | undefined {
+    return this.currencyCache?.panel;
   }
 
   private applyBundle(bundle: CacheBundle): void {
@@ -143,25 +227,29 @@ export class TradeClient {
     this.leagues = (leaguePayload.result || []).filter((league) => league.realm === "poe2" || !league.realm);
   }
 
-  private async lookupExchange(league: string, wantId: string) {
-    const settings = this.getSettings();
+  private async lookupExchange(league: string, wantId: string): Promise<ExchangeQuote[]> {
     const catalog = this.getCatalog();
     const have = wantId === "exalted" ? "divine" : "exalted";
-    const body = {
-      query: {
-        status: { option: settings.status === "securable" ? "online" : settings.status },
-        have: [have],
-        want: [wantId],
-      },
-      sort: { have: "asc" },
-      engine: "new",
-    };
-    const json = await this.postJson(
-      `/api/trade2/exchange/poe2/${encodeURIComponent(league)}`,
-      body,
-      this.exchangeLimit,
-    );
-    return quotesFromExchange(json.result, catalog, wantId).slice(0, 5);
+    const statuses = ["any", "online"] as const;
+    for (const status of statuses) {
+      const body = {
+        query: {
+          status: { option: status },
+          have: [have],
+          want: [wantId],
+        },
+        sort: { have: "asc" },
+        engine: "new",
+      };
+      const json = await this.postJson(
+        `/api/trade2/exchange/poe2/${encodeURIComponent(league)}`,
+        body,
+        this.exchangeLimit,
+      );
+      const quotes = quotesFromExchange(json.result, catalog, wantId).slice(0, 5);
+      if (quotes.length) return quotes;
+    }
+    return [];
   }
 
   private async search(league: string, body: Record<string, unknown>) {
@@ -233,3 +321,13 @@ export class TradeClient {
     throw new Error("交易站流量限制中，請稍後再查。");
   }
 }
+
+function currentSort(settings: AppSettings): SortPreference {
+  return { view: settings.sortView, key: settings.sortKey, dir: settings.sortDir };
+}
+
+function tradeSearchHome(league: string): string {
+  return `https://pathofexile.tw/trade2/search/poe2/${encodeURIComponent(league)}`;
+}
+
+export { emptyCurrencyPanel };

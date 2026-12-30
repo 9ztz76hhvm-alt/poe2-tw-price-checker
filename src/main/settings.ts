@@ -2,6 +2,8 @@ import { app } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_SETTINGS } from "../shared/defaults";
+import { normalizeAccelerator, validateHotkeyPair } from "../shared/hotkeys";
+import { normalizeSort } from "../shared/sort";
 import type { AppSettings } from "../shared/types";
 
 function settingsPath(): string {
@@ -24,12 +26,20 @@ export function saveSettings(next: AppSettings): AppSettings {
   return clean;
 }
 
-function sanitize(input: AppSettings): AppSettings {
+export function sanitize(input: AppSettings): AppSettings {
   const tolerance = Number(input.statTolerance);
   const fetchCount = Number(input.fetchCount);
+  const sort = normalizeSort({ view: input.sortView, key: input.sortKey, dir: input.sortDir });
+  const hotkey = normalizeAccelerator(String(input.hotkey || DEFAULT_SETTINGS.hotkey)) || DEFAULT_SETTINGS.hotkey;
+  let tradeHotkey =
+    normalizeAccelerator(String(input.tradeHotkey || DEFAULT_SETTINGS.tradeHotkey)) || DEFAULT_SETTINGS.tradeHotkey;
+  if (!validateHotkeyPair(hotkey, tradeHotkey).ok) {
+    tradeHotkey = DEFAULT_SETTINGS.tradeHotkey === hotkey ? "CommandOrControl+Shift+F" : DEFAULT_SETTINGS.tradeHotkey;
+  }
   return {
     league: String(input.league || DEFAULT_SETTINGS.league),
-    hotkey: String(input.hotkey || DEFAULT_SETTINGS.hotkey),
+    hotkey,
+    tradeHotkey,
     status: ["securable", "available", "online", "any"].includes(input.status)
       ? input.status
       : DEFAULT_SETTINGS.status,
@@ -42,5 +52,8 @@ function sanitize(input: AppSettings): AppSettings {
         : [...DEFAULT_SETTINGS.gameTitleHints],
     poesessid: String(input.poesessid || "").trim(),
     fetchCount: Number.isFinite(fetchCount) ? Math.min(10, Math.max(5, Math.round(fetchCount))) : 10,
+    sortView: sort.view,
+    sortKey: sort.key,
+    sortDir: sort.dir,
   };
 }

@@ -15,8 +15,10 @@ import {
 } from "electron";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { groupAndSortListings, normalizeSort } from "../shared/sort";
+import { prettyHotkey, tradeSearchHomeUrl, validateHotkeyPair } from "../shared/hotkeys";
 import { looksLikeItemText } from "../shared/parser";
-import type { AppSettings, PriceCheckResult } from "../shared/types";
+import type { AppSettings, PriceCheckResult, SearchFilters, SortPreference } from "../shared/types";
 import { titleLooksLikeGame } from "../shared/window-title";
 import { logDirectory, logFilePath, logLine } from "./log";
 import { loadSettings, saveSettings } from "./settings";
@@ -31,15 +33,21 @@ import {
 let tray: Tray | null = null;
 let overlay: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
+let currencyWindow: BrowserWindow | null = null;
 let settings: AppSettings;
 let trade: TradeClient;
 let checking = false;
 let registeredHotkey = "";
+let registeredTradeHotkey = "";
 let lastHotkeyError = "";
+let lastHotkeyWarning = "";
 let overlayPinned = false;
 let lastOverlayPayload: unknown = null;
 let lastPriceResult: PriceCheckResult | null = null;
 let lastPriceError = "";
+let lastItemText = "";
+let lastTradeOpenUrl = "";
+let lastTradeOpenError = "";
 
 const isDevLinux = process.platform !== "win32";
 const smokeMode = process.argv.includes("--smoke-test") || process.env.POE2_SMOKE_TEST === "1";
@@ -65,12 +73,14 @@ function loadTrayImage(): Electron.NativeImage {
 
 function createOverlay(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 440,
-    height: 560,
+    width: 620,
+    height: 780,
+    minWidth: 480,
+    minHeight: 560,
     show: false,
     frame: false,
     transparent: true,
-    resizable: false,
+    resizable: true,
     skipTaskbar: true,
     alwaysOnTop: true,
     fullscreenable: false,
@@ -87,6 +97,30 @@ function createOverlay(): BrowserWindow {
   win.loadFile(rendererPath("overlay.html"));
   win.on("blur", () => {
     if (!overlayPinned && win.isVisible()) hideOverlay();
+  });
+  return win;
+}
+
+function createCurrencyWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 640,
+    height: 720,
+    show: false,
+    autoHideMenuBar: true,
+    title: "流亡黯道2台服查價 — 通貨比值",
+    webPreferences: {
+      preload: join(__dirname, "..", "preload", "index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.loadFile(rendererPath("currency.html"));
+  win.on("close", (event) => {
+    if (!(app as typeof app & { quitting?: boolean }).quitting) {
+      event.preventDefault();
+      win.hide();
+    }
   });
   return win;
 }
@@ -119,6 +153,19 @@ function showSettings(): void {
   if (!settingsWindow) settingsWindow = createSettingsWindow();
   settingsWindow.show();
   settingsWindow.focus();
+}
+
+function showCurrencyPanel(): void {
+  if (!currencyWindow) currencyWindow = createCurrencyWindow();
+  currencyWindow.show();
+  currencyWindow.focus();
+  void refreshCurrencyPanel(false);
+}
+
+async function refreshCurrencyPanel(force: boolean) {
+  const panel = await trade.getCurrencyPanel(settings.league, force);
+  currencyWindow?.webContents.send("currency:state", panel);
+  return panel;
 }
 
 function hideOverlay(): void {
@@ -168,6 +215,9 @@ function sendOverlay(payload: unknown): void {
   placeOverlayNearCursor();
   if (smokeMode) overlay.show();
   else overlay.showInactive();
+  if (payload && typeof payload === "object" && (payload as { status?: string }).status === "result") {
+    overlayPinned = true;
+  }
   registerEscape();
   logLine("已顯示查價浮窗", payload && typeof payload === "object" ? (payload as { status?: string }).status : "");
 }
@@ -274,6 +324,7 @@ async function runPriceCheck(explicitText?: string): Promise<PriceCheckResult | 
     if (!looksLikeItemText(text)) {
       throw new Error("剪貼簿內容不是物品資料。請在遊戲中把滑鼠移到物品上再查價，或先複製物品文字。");
     }
+    lastItemText = text;
     const result = await trade.checkClipboardText(text);
     lastPriceResult = result;
     sendOverlay({ status: "result", result });
@@ -312,22 +363,37 @@ function openLogFile(): void {
   });
 }
 
-function registerHotkey(accelerator: string): boolean {
+function registerHotkeys(): boolean {
   if (registeredHotkey) globalShortcut.unregister(registeredHotkey);
+  if (registeredTradeHotkey) globalShortcut.unregister(registeredTradeHotkey);
+  registeredHotkey = "";
+  registeredTradeHotkey = "";
   lastHotkeyError = "";
-  let ok = false;
-  try {
-    ok = globalShortcut.register(accelerator, () => {
-      logLine("收到查價熱鍵", accelerator);
-      void runPriceCheck();
-    });
-  } catch (error) {
-    lastHotkeyError = error instanceof Error ? error.message : String(error);
-    ok = false;
+  lastHotkeyWarning = "";
+  const pair = validateHotkeyPair(settings.hotkey, settings.tradeHotkey);
+  if (!pair.ok) {
+    lastHotkeyError = pair.message || "熱鍵設定衝突";
+    logLine("熱鍵衝突", lastHotkeyError);
+    if (!smokeMode) {
+      notify("熱鍵衝突", lastHotkeyError);
+      dialog.showErrorBox("熱鍵衝突", `${lastHotkeyError}\n請打開設定改成其他組合鍵。`);
+      showSettings();
+    }
+    return false;
   }
-  registeredHotkey = ok ? accelerator : "";
-  if (!ok) {
-    lastHotkeyError = lastHotkeyError || `無法註冊 ${prettyHotkey(accelerator)}，可能已被其他程式占用。`;
+  lastHotkeyWarning = pair.warning || "";
+  const priceOk = registerOneHotkey(settings.hotkey, () => {
+    logLine("收到查價熱鍵", settings.hotkey);
+    void runPriceCheck();
+  });
+  const tradeOk = registerOneHotkey(settings.tradeHotkey, () => {
+    logLine("收到開啟交易站熱鍵", settings.tradeHotkey);
+    void runOpenTradeSearch();
+  });
+  registeredHotkey = priceOk ? settings.hotkey : "";
+  registeredTradeHotkey = tradeOk ? settings.tradeHotkey : "";
+  if (!priceOk || !tradeOk) {
+    lastHotkeyError = lastHotkeyError || "有熱鍵無法註冊，可能已被其他程式占用。";
     logLine("熱鍵註冊失敗", lastHotkeyError);
     if (!smokeMode) {
       notify("熱鍵註冊失敗", lastHotkeyError);
@@ -336,12 +402,52 @@ function registerHotkey(accelerator: string): boolean {
     }
     return false;
   }
-  logLine("熱鍵已註冊", accelerator);
+  logLine("熱鍵已註冊", { price: settings.hotkey, trade: settings.tradeHotkey, warning: lastHotkeyWarning });
   return true;
 }
 
-function prettyHotkey(accelerator: string): string {
-  return accelerator.replace("CommandOrControl", "Ctrl").replaceAll("+", "+");
+function registerOneHotkey(accelerator: string, handler: () => void): boolean {
+  try {
+    return globalShortcut.register(accelerator, handler);
+  } catch (error) {
+    lastHotkeyError = error instanceof Error ? error.message : String(error);
+    return false;
+  }
+}
+
+async function runOpenTradeSearch(explicitText?: string): Promise<string> {
+  lastTradeOpenUrl = "";
+  lastTradeOpenError = "";
+  const league = settings.league || "標準模式";
+  const home = tradeSearchHomeUrl(league);
+  try {
+    if (!explicitText) await ensureGameFocus();
+    let text = explicitText || "";
+    if (!text) {
+      try {
+        text = await readItemFromGame();
+      } catch {
+        text = "";
+      }
+    }
+    if (!text || !looksLikeItemText(text)) {
+      lastTradeOpenUrl = home;
+      if (!smokeMode) void shell.openExternal(home);
+      logLine("沒有物品文字，改開台服交易站搜尋頁", home);
+      return home;
+    }
+    const found = await trade.searchForTradeUrl(text);
+    lastTradeOpenUrl = found.url;
+    if (!smokeMode) void shell.openExternal(found.url);
+    logLine("已開啟台服交易站搜尋", found.url);
+    return found.url;
+  } catch (error) {
+    lastTradeOpenError = error instanceof Error ? error.message : String(error);
+    lastTradeOpenUrl = home;
+    if (!smokeMode) void shell.openExternal(home);
+    logLine("開啟交易站失敗，改開搜尋頁", lastTradeOpenError);
+    return home;
+  }
 }
 
 function createTray(): void {
@@ -350,6 +456,7 @@ function createTray(): void {
   tray.setToolTip("流亡黯道2台服查價");
   const menu = Menu.buildFromTemplate([
     { label: "開啟設定", click: () => showSettings() },
+    { label: "通貨比值", click: () => showCurrencyPanel() },
     { label: "用剪貼簿文字查價", click: () => void checkClipboardText() },
     { label: "開啟記錄檔", click: () => openLogFile() },
     {
@@ -382,8 +489,27 @@ function setupIpc(): void {
   ipcMain.on("overlay:close", () => hideOverlay());
   ipcMain.on("overlay:open-trade", (_event, url: string) => {
     if (typeof url === "string" && url.startsWith("https://pathofexile.tw/")) {
-      void shell.openExternal(url);
+      lastTradeOpenUrl = url;
+      if (!smokeMode) void shell.openExternal(url);
     }
+  });
+  ipcMain.on("currency:open", () => showCurrencyPanel());
+  ipcMain.handle("currency:get", async (_event, force: boolean) => refreshCurrencyPanel(Boolean(force)));
+  ipcMain.handle("overlay:research", async (_event, filters: SearchFilters) => {
+    if (!lastItemText) throw new Error("還沒有可重查的物品。");
+    const result = await trade.checkClipboardText(lastItemText, filters, { relax: false });
+    lastPriceResult = result;
+    sendOverlay({ status: "result", result });
+    return result;
+  });
+  ipcMain.handle("overlay:set-sort", async (_event, sort: SortPreference) => {
+    const next = normalizeSort(sort);
+    settings = saveSettings({ ...settings, sortView: next.view, sortKey: next.key, sortDir: next.dir });
+    if (!lastPriceResult) return null;
+    const arranged = groupAndSortListings(lastPriceResult.listings, next, lastPriceResult.currencyPanel);
+    lastPriceResult = { ...lastPriceResult, listings: arranged.listings, groups: arranged.groups, sort: next };
+    sendOverlay({ status: "result", result: lastPriceResult });
+    return lastPriceResult;
   });
   ipcMain.handle("settings:get", async () => {
     try {
@@ -397,13 +523,14 @@ function setupIpc(): void {
       version: app.getVersion(),
       logPath: logFilePath(),
       hotkeyError: lastHotkeyError,
+      hotkeyWarning: lastHotkeyWarning,
       elevated: isCurrentProcessElevated(),
     };
   });
   ipcMain.handle("settings:save", async (_event, next: AppSettings) => {
     settings = saveSettings(next);
-    const hotkeyOk = registerHotkey(settings.hotkey);
-    return { settings, leagues: trade.getLeagues(), hotkeyOk, hotkeyError: lastHotkeyError };
+    const hotkeyOk = registerHotkeys();
+    return { settings, leagues: trade.getLeagues(), hotkeyOk, hotkeyError: lastHotkeyError, hotkeyWarning: lastHotkeyWarning };
   });
   ipcMain.handle("settings:refresh-data", async () => {
     await trade.ensureData(true);
@@ -439,7 +566,10 @@ async function announceStartup(hotkeyOk: boolean): Promise<void> {
   });
   if (smokeMode) return;
   if (hotkeyOk) {
-    notify("流亡黯道2台服查價已在執行", `遊戲中按 ${hotkey} 查價。系統匣圖示可開啟設定與記錄檔。`);
+    notify(
+      "流亡黯道2台服查價已在執行",
+      `遊戲中按 ${hotkey} 查價，按 ${prettyHotkey(settings.tradeHotkey)} 直接開台服交易站。系統匣圖示可開啟設定、通貨比值與記錄檔。`,
+    );
   }
   if (process.platform === "win32" && elevated === false) {
     notify(
@@ -475,7 +605,7 @@ if (!gotLock) {
       showSettings();
     }
     overlay = createOverlay();
-    const hotkeyOk = registerHotkey(settings.hotkey);
+    const hotkeyOk = registerHotkeys();
     try {
       await trade.ensureData();
       if (!trade.getLeagues().some((league) => league.id === settings.league)) {
@@ -508,6 +638,18 @@ if (!gotLock) {
         runPriceCheck,
         checkClipboardText,
         ensureData: () => trade.ensureData(),
+        researchFilters: async (filters: SearchFilters) => {
+          if (!lastItemText) return null;
+          const result = await trade.checkClipboardText(lastItemText, filters, { relax: false });
+          lastPriceResult = result;
+          sendOverlay({ status: "result", result });
+          return result;
+        },
+        openTradeSearch: (text?: string) => runOpenTradeSearch(text),
+        getLastTradeUrl: () => lastTradeOpenUrl,
+        getTradeHotkey: () => settings.tradeHotkey,
+        tradeHotkeyRegistered: Boolean(registeredTradeHotkey && globalShortcut.isRegistered(settings.tradeHotkey)),
+        getCurrencyPanel: () => trade.getCurrencyPanel(settings.league, true),
       });
       app.exit(code);
     }

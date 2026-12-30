@@ -8,6 +8,15 @@ contextBridge.exposeInMainWorld("poe2", {
   },
   closeOverlay: () => ipcRenderer.send("overlay:close"),
   openTrade: (url: string) => ipcRenderer.send("overlay:open-trade", url),
+  research: (filters: unknown) => ipcRenderer.invoke("overlay:research", filters),
+  setSort: (sort: unknown) => ipcRenderer.invoke("overlay:set-sort", sort),
+  openCurrencyPanel: () => ipcRenderer.send("currency:open"),
+  getCurrencyPanel: (force?: boolean) => ipcRenderer.invoke("currency:get", Boolean(force)),
+  onCurrencyPanel: (handler: (payload: unknown) => void) => {
+    const listener = (_event: unknown, payload: unknown) => handler(payload);
+    ipcRenderer.on("currency:state", listener);
+    return () => ipcRenderer.removeListener("currency:state", listener);
+  },
   getSettingsState: () => ipcRenderer.invoke("settings:get"),
   saveSettings: (settings: unknown) => ipcRenderer.invoke("settings:save", settings),
   refreshData: () => ipcRenderer.invoke("settings:refresh-data"),

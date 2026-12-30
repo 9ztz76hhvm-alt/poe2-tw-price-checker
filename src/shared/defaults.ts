@@ -2,11 +2,12 @@ import type { AppSettings } from "./types";
 
 export const TRADE_HOST = "https://pathofexile.tw";
 export const USER_AGENT =
-  "Poe2TwPriceCheck/1.0.2 (+https://pathofexile.tw/trade2; unofficial price checker)";
+  "Poe2TwPriceCheck/1.1.0 (+https://pathofexile.tw/trade2; unofficial price checker)";
 
 export const DEFAULT_SETTINGS: AppSettings = {
   league: "瓦爾克拉斯征服者",
   hotkey: "CommandOrControl+D",
+  tradeHotkey: "CommandOrControl+Shift+D",
   status: "securable",
   includeRareStats: true,
   statTolerance: 0.8,
@@ -14,4 +15,22 @@ export const DEFAULT_SETTINGS: AppSettings = {
   gameTitleHints: ["流亡黯道", "Path of Exile 2", "Path of Exile"],
   poesessid: "",
   fetchCount: 10,
+  sortView: "grouped",
+  sortKey: "price",
+  sortDir: "asc",
 };
+
+export const COMMON_CURRENCY_IDS = [
+  "divine",
+  "exalted",
+  "chaos",
+  "chance",
+  "regal",
+  "alch",
+  "vaal",
+  "annul",
+  "gcp",
+  "fracturing-orb",
+  "mirror",
+  "artificers",
+] as const;

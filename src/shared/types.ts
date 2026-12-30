@@ -19,6 +19,24 @@ export type ModKind =
   | "sanctum"
   | "unknown";
 
+export type TradeStatus = "securable" | "available" | "online" | "any";
+export type ListingAge =
+  | ""
+  | "1hour"
+  | "3hours"
+  | "12hours"
+  | "1day"
+  | "3days"
+  | "1week"
+  | "2weeks"
+  | "1month"
+  | "2months";
+export type BaseMode = "base" | "class";
+export type CorruptedMode = "any" | "true" | "false";
+export type SortKey = "price" | "itemLevel" | "seller" | "age" | "value";
+export type SortDir = "asc" | "desc";
+export type ListingView = "grouped" | "unified";
+
 export interface ParsedMod {
   text: string;
   kind: ModKind;
@@ -50,6 +68,7 @@ export interface ParsedItem {
   mapPackSize?: number;
   mapMonsterRarity?: number;
   mapDropChance?: number;
+  mapMagicMonsters?: number;
   areaLevel?: number;
   identified: boolean;
   corrupted: boolean;
@@ -106,6 +125,58 @@ export interface BuiltQuery {
   usedStats: SearchFilterStat[];
 }
 
+export interface RangeFilter {
+  enabled: boolean;
+  min?: number;
+  max?: number;
+}
+
+export interface ModFilter {
+  key: string;
+  text: string;
+  kind: ModKind;
+  kindLabel: string;
+  statId?: string;
+  altStatIds?: string[];
+  unmatched: boolean;
+  enabled: boolean;
+  min?: number;
+  max?: number;
+  values: number[];
+}
+
+export interface PseudoFilter {
+  id: string;
+  label: string;
+  enabled: boolean;
+  min?: number;
+  max?: number;
+  value: number;
+}
+
+export interface SearchFilters {
+  status: TradeStatus;
+  indexed: ListingAge;
+  collapse: boolean;
+  baseMode: BaseMode;
+  rarityEnabled: boolean;
+  itemLevel: RangeFilter;
+  quality: RangeFilter;
+  runeSockets: RangeFilter;
+  corrupted: CorruptedMode;
+  gemLevel: RangeFilter;
+  gemQuality: RangeFilter;
+  waystoneTier: RangeFilter;
+  mapItemRarity: RangeFilter;
+  mapPackSize: RangeFilter;
+  mapMonsterRarity: RangeFilter;
+  mapDropChance: RangeFilter;
+  mapMagicMonsters: RangeFilter;
+  pseudoMode: boolean;
+  mods: ModFilter[];
+  pseudos: PseudoFilter[];
+}
+
 export interface PriceListing {
   amount: number;
   currency: string;
@@ -115,6 +186,9 @@ export interface PriceListing {
   itemName: string;
   itemLevel?: number;
   whisper?: string;
+  convertedAmount?: number;
+  convertedCurrency?: string;
+  convertedCurrencyName?: string;
 }
 
 export interface PriceGroup {
@@ -124,6 +198,7 @@ export interface PriceGroup {
   min: number;
   median: number;
   samples: number[];
+  listings: PriceListing[];
 }
 
 export interface ExchangeQuote {
@@ -134,6 +209,35 @@ export interface ExchangeQuote {
   ratio: number;
   stock?: number;
   account: string;
+}
+
+export interface CurrencyRate {
+  id: string;
+  name: string;
+  exaltedPerUnit?: number;
+  divinePerUnit?: number;
+  chaosPerUnit?: number;
+  sampleHave?: string;
+  sampleHaveName?: string;
+  sampleRatio?: number;
+  stock?: number;
+  missing?: boolean;
+}
+
+export interface CurrencyPanel {
+  league: string;
+  fetchedAt: string;
+  unit: "exalted";
+  unitName: string;
+  rates: CurrencyRate[];
+  source: "trade2-exchange";
+  sourceNote: string;
+}
+
+export interface SortPreference {
+  view: ListingView;
+  key: SortKey;
+  dir: SortDir;
 }
 
 export interface PriceCheckResult {
@@ -150,16 +254,24 @@ export interface PriceCheckResult {
   querySummary: string[];
   relaxed: boolean;
   notes: string[];
+  filters: SearchFilters;
+  sort: SortPreference;
+  currencyPanel?: CurrencyPanel;
+  usedStatCount: number;
 }
 
 export interface AppSettings {
   league: string;
   hotkey: string;
-  status: "securable" | "available" | "online" | "any";
+  tradeHotkey: string;
+  status: TradeStatus;
   includeRareStats: boolean;
   statTolerance: number;
   requireGameFocus: boolean;
   gameTitleHints: string[];
   poesessid: string;
   fetchCount: number;
+  sortView: ListingView;
+  sortKey: SortKey;
+  sortDir: SortDir;
 }

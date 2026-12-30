@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+    <title>通貨比值</title>
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body>
+    <h1>台服通貨比值</h1>
+    <p class="lead">數字來自 pathofexile.tw 交易站通貨交易所當下最低賣價，查詢當下更新。這不是遊戲內通貨交易所的成交行情。</p>
+    <p id="meta" class="hint">尚未讀取</p>
+    <div class="row">
+      <button id="refresh" type="button">重新整理</button>
+    </div>
+    <table id="rates">
+      <thead>
+        <tr><th>通貨</th><th>約當崇高石</th><th>約當神聖石</th><th>約當混沌石</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <p id="note" class="hint"></p>
+    <script src="currency.js"></script>
+  </body>
+</html>

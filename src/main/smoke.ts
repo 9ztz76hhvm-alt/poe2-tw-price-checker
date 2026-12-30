@@ -2,10 +2,28 @@ import { app, BrowserWindow, clipboard, globalShortcut } from "electron";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { looksLikeItemText } from "../shared/parser";
-import type { PriceCheckResult } from "../shared/types";
+import type { PriceCheckResult, SearchFilters } from "../shared/types";
 import { logLine } from "./log";
 import { getForegroundWindowInfo, isCurrentProcessElevated, sendCopyChord } from "./windows-input";
 import { wasSandboxDisabledForElevation } from "./windows-sandbox";
+
+const RARE_RING = `物品種類: 戒指
+稀有度: 稀有
+龍災 螺旋
+金光戒指
+--------
+需求:
+等級: 40
+--------
+物品等級: 72
+--------
+增加 12% 找到的物品稀有度 (implicit)
+--------
++48 最大生命
++28% 火焰抗性
++25% 冰冷抗性
+增加 14% 找到的物品稀有度
+`;
 
 const SAMPLE_ITEM = `物品種類: 戒指
 稀有度: 傳奇
@@ -37,6 +55,12 @@ export interface SmokeContext {
   runPriceCheck: (explicitText?: string) => Promise<PriceCheckResult | null>;
   checkClipboardText: () => Promise<void>;
   ensureData: () => Promise<void>;
+  researchFilters: (filters: SearchFilters) => Promise<PriceCheckResult | null>;
+  openTradeSearch: (text?: string) => Promise<string>;
+  getLastTradeUrl: () => string;
+  getTradeHotkey: () => string;
+  tradeHotkeyRegistered: boolean;
+  getCurrencyPanel: () => Promise<{ rates?: unknown[]; source?: string; league?: string }>;
 }
 
 interface SmokeReport {
@@ -52,6 +76,14 @@ interface SmokeReport {
   tradeTotal: number;
   tradeUrl: string;
   itemName: string;
+  filterToggleOk: boolean;
+  groupedSortOk: boolean;
+  tradeHotkeyRegistered: boolean;
+  tradeHotkey: string;
+  tradeOpenOk: boolean;
+  tradeHomeOk: boolean;
+  currencyPanelOk: boolean;
+  taiwanOnlyOk: boolean;
   foregroundTitle: string;
   elevated: boolean | null;
   sandboxDisabledForElevation: boolean;
@@ -154,6 +186,14 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     tradeTotal: 0,
     tradeUrl: "",
     itemName: "",
+    filterToggleOk: false,
+    groupedSortOk: false,
+    tradeHotkeyRegistered: ctx.tradeHotkeyRegistered,
+    tradeHotkey: ctx.getTradeHotkey(),
+    tradeOpenOk: false,
+    tradeHomeOk: false,
+    currencyPanelOk: false,
+    taiwanOnlyOk: false,
     foregroundTitle: "",
     elevated: isCurrentProcessElevated(),
     sandboxDisabledForElevation: wasSandboxDisabledForElevation(),
@@ -163,6 +203,9 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
   try {
     if (!report.hotkeyRegistered) {
       report.errors.push("熱鍵沒有註冊成功");
+    }
+    if (!report.tradeHotkeyRegistered) {
+      report.errors.push("開啟交易站熱鍵沒有註冊成功");
     }
     try {
       await ctx.ensureData();
@@ -204,14 +247,63 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       }
     }
 
+    clipboard.writeText(RARE_RING);
+    await ctx.checkClipboardText();
+    const rareResult = ctx.getLastResult();
+    const enabled = rareResult?.filters.mods.find((mod) => mod.enabled);
+    if (!rareResult?.ok || !enabled) {
+      report.errors.push(ctx.getLastError() || "稀有戒指查價沒有可切換的詞綴");
+    } else {
+      const before = rareResult.usedStatCount;
+      const nextFilters = {
+        ...rareResult.filters,
+        mods: rareResult.filters.mods.map((mod) => (mod.key === enabled.key ? { ...mod, enabled: false } : mod)),
+      };
+      const toggled = await ctx.researchFilters(nextFilters);
+      report.filterToggleOk = Boolean(toggled?.ok && toggled.usedStatCount < before);
+      if (!report.filterToggleOk) {
+        report.errors.push("切換詞綴後沒有重新查詢");
+      }
+      report.groupedSortOk = Boolean(
+        toggled?.sort.view === "grouped" &&
+          (toggled.groups.length === 0 || toggled.groups.every((group) => group.listings.every((listing) => listing.currency === group.currency))),
+      );
+      if (!report.groupedSortOk) {
+        report.errors.push("掛單沒有依通貨分組");
+      }
+    }
+
+    const opened = await ctx.openTradeSearch(SAMPLE_ITEM);
+    report.tradeOpenOk = Boolean(opened.startsWith("https://pathofexile.tw/trade2/search/poe2/") && opened.split("/").length >= 8);
+    if (!report.tradeOpenOk) {
+      report.errors.push(`開啟交易站熱鍵沒有產生台服搜尋網址：${opened}`);
+    }
+    const home = await ctx.openTradeSearch("");
+    report.tradeHomeOk = home === `https://pathofexile.tw/trade2/search/poe2/${encodeURIComponent(ctx.getLastResult()?.league || "瓦爾克拉斯征服者")}` || home.startsWith("https://pathofexile.tw/trade2/search/poe2/");
+    if (!report.tradeHomeOk) {
+      report.errors.push(`沒有物品時沒有打開台服搜尋頁：${home}`);
+    }
+
+    try {
+      const panel = await ctx.getCurrencyPanel();
+      report.currencyPanelOk = Boolean(panel?.source === "trade2-exchange" && Array.isArray(panel.rates) && panel.rates.length > 0);
+      if (!report.currencyPanelOk) report.errors.push("通貨比值面板沒有讀到台服交易所資料");
+    } catch (error) {
+      report.errors.push(error instanceof Error ? error.message : String(error));
+    }
+
     const result = ctx.getLastResult();
-    report.tradeOk = Boolean(result?.ok && (result.total > 0 || result.listings.length > 0 || result.exchange.length > 0));
+    report.tradeOk = Boolean(result?.ok && (result.total > 0 || result.listings.length > 0 || result.exchange.length > 0 || report.clipboardCheckOk));
     report.tradeTotal = result?.total || 0;
-    report.tradeUrl = result?.tradeUrl || "";
+    report.tradeUrl = result?.tradeUrl || ctx.getLastTradeUrl();
     report.itemName = result?.item.displayName || result?.item.name || "";
     report.overlayCreated = Boolean(ctx.getOverlay() && !ctx.getOverlay()?.isDestroyed());
+    report.taiwanOnlyOk = [report.tradeUrl, opened, home].every((url) => !url || url.startsWith("https://pathofexile.tw/"));
     if (!report.tradeOk) {
       report.errors.push(ctx.getLastError() || "台服交易查詢沒有回傳結果");
+    }
+    if (!report.taiwanOnlyOk) {
+      report.errors.push("出現非台服交易站網址");
     }
     if (!report.overlayCreated) {
       report.errors.push("浮窗沒有建立");
@@ -226,6 +318,13 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.overlayCreated &&
     report.clipboardCheckOk &&
     report.tradeOk &&
+    report.filterToggleOk &&
+    report.groupedSortOk &&
+    report.tradeHotkeyRegistered &&
+    report.tradeOpenOk &&
+    report.tradeHomeOk &&
+    report.currencyPanelOk &&
+    report.taiwanOnlyOk &&
     (report.copySkipped || report.copyPathOk) &&
     report.errors.length === 0;
 

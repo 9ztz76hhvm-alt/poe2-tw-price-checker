@@ -317,5 +317,6 @@ describe("價格摘要", () => {
     expect(groups[0]?.count).toBe(3);
     expect(groups[0]?.min).toBe(1);
     expect(groups[0]?.median).toBe(3);
+    expect(groups[0]?.listings.map((listing) => listing.amount)).toEqual([1, 3, 8]);
   });
 });

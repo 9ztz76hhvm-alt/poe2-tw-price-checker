@@ -1,0 +1,207 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildCatalog } from "../src/shared/catalog";
+import { defaultSearchFilters } from "../src/shared/filters";
+import { parseItemText } from "../src/shared/parser";
+import { buildTradeQuery } from "../src/shared/query";
+import { DEFAULT_SETTINGS } from "../src/shared/defaults";
+
+const fixtureDir = join(__dirname, "fixtures");
+const catalog = buildCatalog(
+  JSON.parse(readFileSync(join(fixtureDir, "items.json"), "utf8")),
+  JSON.parse(readFileSync(join(fixtureDir, "stats.json"), "utf8")),
+  JSON.parse(readFileSync(join(fixtureDir, "static.json"), "utf8")),
+);
+
+function itemFrom(text: string) {
+  return parseItemText(text, catalog);
+}
+
+function queryOf(text: string, mutate?: (filters: ReturnType<typeof defaultSearchFilters>) => void) {
+  const item = itemFrom(text);
+  const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+  mutate?.(filters);
+  return { item, filters, built: buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters) };
+}
+
+function statIds(built: ReturnType<typeof buildTradeQuery>) {
+  const stats = (built.body.query as { stats: Array<{ filters: Array<{ id: string }> }> }).stats;
+  return stats.flatMap((group) => group.filters.map((filter) => filter.id));
+}
+
+describe("各類詞綴解析與預設篩選", () => {
+  it("固定詞綴會解析出來，但稀有裝預設不拿去查", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "rare-ring.txt"), "utf8"));
+    const implicit = item.mods.find((mod) => mod.kind === "implicit");
+    expect(implicit?.statId).toBe("implicit.stat_3917489142");
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    expect(filters.mods.find((mod) => mod.kind === "implicit")?.enabled).toBe(false);
+    expect(statIds(buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters)).some((id) => id.startsWith("implicit."))).toBe(false);
+  });
+
+  it("隨機詞綴預設啟用並帶下限", () => {
+    const { filters, built } = queryOf(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
+    const life = filters.mods.find((mod) => mod.text.includes("最大生命"));
+    expect(life?.kind).toBe("explicit");
+    expect(life?.enabled).toBe(true);
+    expect(life?.min).toBe(36);
+    expect(statIds(built)).toContain("explicit.stat_3299347043");
+  });
+
+  it("增幅詞綴對到 rune 並預設啟用", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
+    const rune = item.mods.find((mod) => mod.kind === "rune");
+    expect(rune?.statId).toBe("rune.stat_3336890334");
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    expect(filters.mods.find((mod) => mod.kind === "rune")?.enabled).toBe(true);
+  });
+
+  it.each([
+    ["crafted", "crafted.stat_3299347043", "+40 最大生命 (crafted)"],
+    ["fractured", "fractured.stat_3299347043", "+40 最大生命 (fractured)"],
+    ["desecrated", "desecrated.stat_3299347043", "+40 最大生命 (desecrated)"],
+    ["enchant", "enchant.stat_3299347043", "+40 最大生命 (enchant)"],
+  ] as const)("%s 詞綴可解析，並依預設決定是否查詢", (kind, statId, line) => {
+    const item = itemFrom(`物品種類: 戒指
+稀有度: 稀有
+測試 戒指
+金光戒指
+--------
+物品等級: 70
+--------
+${line}
+`);
+    expect(item.mods[0]?.kind).toBe(kind);
+    expect(item.mods[0]?.statId).toBe(statId);
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    const row = filters.mods[0];
+    expect(row.enabled).toBe(kind !== "enchant");
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
+    expect(statIds(built).includes(statId)).toBe(kind !== "enchant");
+  });
+
+  it("取消單一詞綴後查詢不再包含該條件", () => {
+    const { item, filters } = queryOf(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
+    const life = filters.mods.find((mod) => mod.statId === "explicit.stat_3299347043");
+    expect(life).toBeTruthy();
+    life!.enabled = false;
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
+    expect(statIds(built)).not.toContain("explicit.stat_3299347043");
+  });
+
+  it("改上下限會寫進查詢", () => {
+    const { item, filters } = queryOf(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
+    const life = filters.mods.find((mod) => mod.statId === "explicit.stat_3299347043")!;
+    life.min = 40;
+    life.max = 50;
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
+    const found = ((built.body.query as { stats: Array<{ filters: Array<{ id: string; value?: { min?: number; max?: number } }> }> }).stats[0].filters)
+      .find((filter) => filter.id === "explicit.stat_3299347043");
+    expect(found?.value).toEqual({ min: 40, max: 50 });
+  });
+});
+
+describe("物品條件開關", () => {
+  it("可改查同物品種類、物品等級、品質、插槽與汙染", () => {
+    const { item, filters } = queryOf(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
+    filters.baseMode = "class";
+    filters.itemLevel = { enabled: true, min: 40, max: 50 };
+    filters.quality = { enabled: true, min: 10 };
+    filters.runeSockets = { enabled: true, min: 2 };
+    filters.corrupted = "false";
+    filters.rarityEnabled = false;
+    const query = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters).body.query as {
+      type?: string;
+      filters: {
+        type_filters: { filters: Record<string, unknown> };
+        equipment_filters: { filters: Record<string, unknown> };
+        misc_filters: { filters: Record<string, unknown> };
+      };
+    };
+    expect(query.type).toBeUndefined();
+    expect(query.filters.type_filters.filters.category).toEqual({ option: "weapon.bow" });
+    expect(query.filters.type_filters.filters.ilvl).toEqual({ min: 40, max: 50 });
+    expect(query.filters.type_filters.filters.quality).toEqual({ min: 10 });
+    expect(query.filters.type_filters.filters.rarity).toBeUndefined();
+    expect(query.filters.equipment_filters.filters.rune_sockets).toEqual({ min: 2 });
+    expect(query.filters.misc_filters.filters.corrupted).toEqual({ option: "false" });
+  });
+
+  it("寶石可開關等級與品質", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "gem.txt"), "utf8"));
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    expect(filters.gemLevel.enabled).toBe(true);
+    filters.gemLevel.enabled = false;
+    filters.gemQuality = { enabled: true, min: 5, max: 15 };
+    const query = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters).body.query as {
+      filters: { misc_filters?: { filters: Record<string, unknown> }; type_filters: { filters: Record<string, unknown> } };
+    };
+    expect(query.filters.misc_filters?.filters.gem_level).toBeUndefined();
+    expect(query.filters.type_filters.filters.quality).toEqual({ min: 5, max: 15 });
+  });
+
+  it("換界石可開關階級與地圖數值", () => {
+    const text = `物品種類: 換界石
+稀有度: 稀有
+褻瀆的秩序
+換界石（階級 15）
+--------
+物品稀有度: +25%
+怪群大小: +21%
+怪物稀有度: +23%
+怪物效能: +29%
+換界石掉落機率: +85%
+物品等級: 82
+--------
+已汙染
+`;
+    const item = itemFrom(text);
+    expect(item.mapMagicMonsters).toBe(29);
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    expect(filters.waystoneTier.enabled).toBe(true);
+    expect(filters.mapMagicMonsters.enabled).toBe(false);
+    filters.mapItemRarity.enabled = false;
+    filters.mapMagicMonsters = { enabled: true, min: 20 };
+    const query = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters).body.query as {
+      filters: { map_filters: { filters: Record<string, { min?: number; max?: number }> } };
+    };
+    expect(query.filters.map_filters.filters.map_iir).toBeUndefined();
+    expect(query.filters.map_filters.filters.map_magic_monsters).toEqual({ min: 20 });
+    expect(query.filters.map_filters.filters.map_tier).toEqual({ min: 15, max: 15 });
+  });
+
+  it("綜合屬性模式改查偽屬性，並可加上架時間與賣家摺疊", () => {
+    const { item, filters } = queryOf(readFileSync(join(fixtureDir, "rare-ring.txt"), "utf8"));
+    filters.pseudoMode = true;
+    filters.pseudos.forEach((row) => {
+      row.enabled = row.id === "pseudo.pseudo_total_life" || row.id === "pseudo.pseudo_total_fire_resistance";
+    });
+    filters.indexed = "1day";
+    filters.collapse = true;
+    filters.status = "available";
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
+    const query = built.body.query as {
+      status: { option: string };
+      stats: Array<{ filters: Array<{ id: string }> }>;
+      filters: { trade_filters: { filters: Record<string, unknown> } };
+    };
+    expect(query.status.option).toBe("available");
+    expect(statIds(built)).toContain("pseudo.pseudo_total_life");
+    expect(statIds(built)).not.toContain("explicit.stat_3299347043");
+    expect(query.filters.trade_filters.filters.indexed).toEqual({ option: "1day" });
+    expect(query.filters.trade_filters.filters.collapse).toEqual({ option: "true" });
+  });
+
+  it("傳奇預設不帶詞綴，但每條仍可勾選", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "unique-ring.txt"), "utf8"));
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    expect(filters.mods.length).toBeGreaterThan(0);
+    expect(filters.mods.every((mod) => !mod.enabled)).toBe(true);
+    const matched = filters.mods.find((mod) => mod.statId);
+    expect(matched).toBeTruthy();
+    matched!.enabled = true;
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
+    expect(built.usedStats.length).toBeGreaterThan(0);
+  });
+});

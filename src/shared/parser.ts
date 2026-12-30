@@ -289,6 +289,9 @@ function applyPropertyOrFlag(rawLine: string, item: ParsedItem): void {
   const mapDropChance = readLabeledNumber(line, ["換界石掉落機率:"]);
   if (mapDropChance !== undefined) item.mapDropChance = mapDropChance;
 
+  const mapMagicMonsters = readLabeledNumber(line, ["怪物效能:", "怪物效用:"]);
+  if (mapMagicMonsters !== undefined) item.mapMagicMonsters = mapMagicMonsters;
+
   const area = readLabeledNumber(line, ["區域等級:", "地區等級:"]);
   if (area !== undefined) item.areaLevel = area;
 

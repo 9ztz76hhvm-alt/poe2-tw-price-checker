@@ -1,4 +1,5 @@
-import type { Catalog, ExchangeQuote, PriceGroup, PriceListing } from "./types";
+import { groupAndSortListings } from "./sort";
+import type { Catalog, CurrencyPanel, ExchangeQuote, PriceGroup, PriceListing, SortPreference } from "./types";
 
 interface FetchRow {
   id?: string;
@@ -37,44 +38,12 @@ export function listingsFromFetch(rows: Array<FetchRow | null>, catalog: Catalog
   return listings;
 }
 
-export function groupPrices(listings: PriceListing[]): PriceGroup[] {
-  const buckets = new Map<string, PriceListing[]>();
-  for (const listing of listings) {
-    const list = buckets.get(listing.currency) || [];
-    list.push(listing);
-    buckets.set(listing.currency, list);
-  }
-  const groups: PriceGroup[] = [];
-  for (const [currency, list] of buckets) {
-    const samples = sellerBestAmounts(list);
-    groups.push({
-      currency,
-      currencyName: list[0].currencyName,
-      count: samples.length,
-      min: samples[0],
-      median: median(samples),
-      samples: samples.slice(0, 5),
-    });
-  }
-  groups.sort((a, b) => b.count - a.count || a.min - b.min);
-  return groups;
-}
-
-function sellerBestAmounts(listings: PriceListing[]): number[] {
-  const best = new Map<string, number>();
-  listings.forEach((listing, index) => {
-    const key = listing.account || `anon-${index}`;
-    const current = best.get(key);
-    if (current == null || listing.amount < current) best.set(key, listing.amount);
-  });
-  return [...best.values()].sort((a, b) => a - b);
-}
-
-function median(values: number[]): number {
-  if (!values.length) return 0;
-  const mid = Math.floor(values.length / 2);
-  if (values.length % 2 === 1) return values[mid];
-  return Math.round(((values[mid - 1] + values[mid]) / 2) * 100) / 100;
+export function groupPrices(
+  listings: PriceListing[],
+  sort: SortPreference = { view: "grouped", key: "price", dir: "asc" },
+  panel?: CurrencyPanel | null,
+): PriceGroup[] {
+  return groupAndSortListings(listings, sort, panel).groups;
 }
 
 interface ExchangeOffer {

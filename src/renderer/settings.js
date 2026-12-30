@@ -1,6 +1,7 @@
 const fields = {
   league: document.getElementById("league"),
   hotkey: document.getElementById("hotkey"),
+  tradeHotkey: document.getElementById("tradeHotkey"),
   status: document.getElementById("status"),
   includeRareStats: document.getElementById("includeRareStats"),
   statTolerance: document.getElementById("statTolerance"),
@@ -16,6 +17,8 @@ window.poe2.getSettingsState().then((state) => {
   fillLeagues(state.leagues || [], current.league);
   fields.hotkey.value = prettyHotkey(current.hotkey);
   fields.hotkey.dataset.accelerator = current.hotkey;
+  fields.tradeHotkey.value = prettyHotkey(current.tradeHotkey || "CommandOrControl+Shift+D");
+  fields.tradeHotkey.dataset.accelerator = current.tradeHotkey || "CommandOrControl+Shift+D";
   fields.status.value = current.status;
   fields.includeRareStats.checked = current.includeRareStats;
   fields.statTolerance.value = current.statTolerance;
@@ -25,20 +28,31 @@ window.poe2.getSettingsState().then((state) => {
   statusText.textContent = `版本 ${state.version || ""} · 系統管理員：${elevated}${state.hotkeyError ? ` · ${state.hotkeyError}` : ""}`;
 });
 
-fields.hotkey.addEventListener("keydown", (event) => {
-  event.preventDefault();
-  const accelerator = eventToAccelerator(event);
-  if (!accelerator) return;
-  fields.hotkey.dataset.accelerator = accelerator;
-  fields.hotkey.value = prettyHotkey(accelerator);
-});
+function bindHotkeyField(field) {
+  field.addEventListener("keydown", (event) => {
+    event.preventDefault();
+    const accelerator = eventToAccelerator(event);
+    if (!accelerator) return;
+    field.dataset.accelerator = accelerator;
+    field.value = prettyHotkey(accelerator);
+    if (fields.hotkey.dataset.accelerator === fields.tradeHotkey.dataset.accelerator) {
+      statusText.textContent = "查價熱鍵與開啟交易站熱鍵不能相同。";
+    }
+  });
+}
+bindHotkeyField(fields.hotkey);
+bindHotkeyField(fields.tradeHotkey);
 
 document.getElementById("save").addEventListener("click", async () => {
   const next = {
     ...current,
     league: fields.league.value,
     hotkey: fields.hotkey.dataset.accelerator || current.hotkey,
+    tradeHotkey: fields.tradeHotkey.dataset.accelerator || current.tradeHotkey,
     status: fields.status.value,
+    sortView: current.sortView,
+    sortKey: current.sortKey,
+    sortDir: current.sortDir,
     includeRareStats: fields.includeRareStats.checked,
     statTolerance: Number(fields.statTolerance.value),
     requireGameFocus: fields.requireGameFocus.checked,
@@ -48,7 +62,9 @@ document.getElementById("save").addEventListener("click", async () => {
   current = saved.settings;
   statusText.textContent = saved.hotkeyOk === false
     ? `設定已儲存，但熱鍵註冊失敗：${saved.hotkeyError || "請改用其他組合鍵"}`
-    : "設定已儲存。";
+    : saved.hotkeyWarning
+      ? `設定已儲存。${saved.hotkeyWarning}`
+      : "設定已儲存。";
 });
 
 document.getElementById("refresh").addEventListener("click", async () => {
