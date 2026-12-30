@@ -65,6 +65,7 @@ export interface SmokeContext {
   tradeHotkeyRegistered: boolean;
   getCurrencyPanel: () => Promise<{ rates?: unknown[]; source?: string; league?: string }>;
   getSettings: () => AppSettings;
+  setSearchMode: (mode: "normal" | "base") => Promise<void>;
   runValuable: () => Promise<{ rows?: Array<{ explanation?: string }>; summary?: string }>;
   addWatch: () => Promise<{ id?: string; targetAmount?: number }>;
   addSellWatch: () => Promise<{ id?: string; kind?: string; targetAmount?: number }>;
@@ -107,6 +108,7 @@ interface SmokeReport {
   taiwanOnlyOk: boolean;
   valuableOk: boolean;
   watchOk: boolean;
+  junkRuleOk: boolean;
   toastOk: boolean;
   foregroundTitle: string;
   elevated: boolean | null;
@@ -244,6 +246,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     taiwanOnlyOk: false,
     valuableOk: false,
     watchOk: false,
+    junkRuleOk: false,
     toastOk: false,
     foregroundTitle: "",
     elevated: isCurrentProcessElevated(),
@@ -498,6 +501,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       report.errors.push(error instanceof Error ? error.message : String(error));
     }
 
+    await ctx.setSearchMode("normal");
     clipboard.writeText(RARE_RING);
     await ctx.checkClipboardText();
     ctx.openFullOverlay();
@@ -542,6 +546,83 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       } catch (error) {
         report.errors.push(error instanceof Error ? error.message : String(error));
       }
+    }
+    try {
+      clipboard.writeText(`物品種類: 弓
+稀有度: 稀有
+精魂 寶記
+狂熱者之弓
+--------
+物理傷害: 31-47
+閃電傷害: 4-89 (augmented)
+暴擊率: 5.00%
+每秒攻擊次數: 1.20
+--------
+需求:
+等級: 39
+敏捷: 90
+--------
+插槽: S S
+--------
+物品等級: 43
+--------
+附加 2 至 40 閃電傷害 (rune)
+--------
+附加 2 至 49 閃電傷害
++14% 的暴擊傷害加成
+每擊中一個敵人，獲得 3 生命
+每個被擊殺的敵人，獲得 11 魔力
++45 最大生命
++32% 火焰抗性
+`);
+      await ctx.checkClipboardText();
+      ctx.openFullOverlay();
+      await delay(400);
+      const bowResult = ctx.getLastResult();
+      const bowOverlay = ctx.getOverlay();
+      const bowText = bowOverlay && !bowOverlay.isDestroyed()
+        ? String(await bowOverlay.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+        : "";
+      const zeroOk = Boolean(
+        bowResult?.total === 0 &&
+          bowResult.sell?.junk === false &&
+          bowResult.sell?.speech === "沒有詞綴相同的掛單，可能很稀有" &&
+          !String(bowResult.sell?.speech || "").includes("賣商店") &&
+          bowText.includes("沒有詞綴相同的掛單，可能很稀有") &&
+          bowText.includes("放寬條件") &&
+          !bowText.includes("賣商店"),
+      );
+      clipboard.writeText(`稀有度: 稀有
+苦痛 防身甲
+苦行者裝束
+--------
+物品等級: 53
+--------
++43精魂
++20%冰冷抗性
++21%閃電抗性
+減少38%你身上的中毒持續時間
+`);
+      await ctx.checkClipboardText();
+      ctx.openFullOverlay();
+      await delay(400);
+      const cheapResult = ctx.getLastResult();
+      const cheapOverlay = ctx.getOverlay();
+      const cheapText = cheapOverlay && !cheapOverlay.isDestroyed()
+        ? String(await cheapOverlay.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+        : "";
+      const cheapOk = Boolean(
+        (cheapResult?.total || 0) > 0 &&
+          cheapResult?.sell?.junk === true &&
+          String(cheapResult.sell?.speech || "").includes("不太值錢，賣商店就好") &&
+          cheapText.includes("不太值錢，賣商店就好") &&
+          cheapText.includes("混沌石"),
+      );
+      report.junkRuleOk = zeroOk && cheapOk;
+      if (!zeroOk) report.errors.push("0 筆相同掛單被當成垃圾，或沒有顯示可能很稀有與放寬條件");
+      if (!cheapOk) report.errors.push("有相同掛單且最低價低於 1 混沌石時沒有判定為垃圾");
+    } catch (error) {
+      report.errors.push(error instanceof Error ? error.message : String(error));
     }
     report.toastOk = ctx.showToast("被削價提醒", "有人掛 12 混沌石了，建議改成 11");
     if (!report.toastOk) report.errors.push("系統通知沒有顯示");
@@ -592,6 +673,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.taiwanOnlyOk &&
     report.valuableOk &&
     report.watchOk &&
+    report.junkRuleOk &&
     report.toastOk &&
     (report.copySkipped || report.copyPathOk) &&
     report.errors.length === 0;

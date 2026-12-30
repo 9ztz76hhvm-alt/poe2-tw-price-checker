@@ -1112,6 +1112,32 @@ async function captureScreenshots(dir: string): Promise<number> {
     if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
     await delay(500);
     await captureWindow(overlay, join(dir, "overlay-range-mods.png"));
+    if (lastPriceResult?.sell?.speech !== "沒有詞綴相同的掛單，可能很稀有" || lastPriceResult.sell.junk) {
+      throw new Error(`0 筆相同掛單畫面不正確：${lastPriceResult?.sell?.speech || "無"}`);
+    }
+    await captureWindow(overlay, join(dir, "overlay-no-identical.png"));
+    await captureWindow(mascot, join(dir, "mascot-no-identical.png"));
+
+    const cheapRare = `稀有度: 稀有
+苦痛 防身甲
+苦行者裝束
+--------
+物品等級: 53
+--------
++43精魂
++20%冰冷抗性
++21%閃電抗性
+減少38%你身上的中毒持續時間
+`;
+    clipboard.writeText(cheapRare);
+    await checkClipboardText();
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
+    await delay(500);
+    if (!lastPriceResult?.sell?.junk || !String(lastPriceResult.sell.speech || "").includes("不太值錢，賣商店就好")) {
+      throw new Error(`低價相同掛單沒有判定為垃圾：${lastPriceResult?.sell?.speech || "無"}`);
+    }
+    await captureWindow(overlay, join(dir, "overlay-junk.png"));
+    await captureWindow(mascot, join(dir, "mascot-junk.png"));
 
     clipboard.writeText(ring);
     await checkClipboardText();
@@ -1119,6 +1145,15 @@ async function captureScreenshots(dir: string): Promise<number> {
     await delay(400);
     const valuable = await features.runValuable();
     sendMascot({ mood: "happy", text: valuable.summary, html: escapeHtml(valuable.summary) });
+    await overlay?.webContents.executeJavaScript(`
+      (() => {
+        const panel = document.getElementById("valuable-panel");
+        if (panel) {
+          panel.hidden = false;
+          panel.open = true;
+        }
+      })()
+    `);
     await delay(400);
     await captureWindow(overlay, join(dir, "overlay-valuable-mods.png"));
     await captureWindow(mascot, join(dir, "mascot-valuable-mods.png"));
@@ -1284,6 +1319,9 @@ if (!gotLock) {
         tradeHotkeyRegistered: Boolean(registeredTradeHotkey && globalShortcut.isRegistered(settings.tradeHotkey)),
         getCurrencyPanel: () => trade.getCurrencyPanel(settings.league, false, ["divine", "chaos"]),
         getSettings: () => settings,
+        setSearchMode: async (mode) => {
+          settings = saveSettings({ ...settings, searchMode: mode });
+        },
         runValuable: () => features.runValuable(),
         addWatch: () => features.addWatch(),
         addSellWatch: () => features.addSellWatch(),

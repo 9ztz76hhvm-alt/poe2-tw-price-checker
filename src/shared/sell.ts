@@ -307,10 +307,16 @@ function withJunkVerdict(
   if ((summary.noIdentical || summary.source === "none") && baseCraft) {
     return { ...summary, junk: false, junkReason: "", speech: "沒有同底材掛單" };
   }
-  const suggestedChaos = chaosValue(summary.suggestedAmount, summary.suggestedCurrency, input.panel);
+  if (summary.noIdentical || summary.source === "none") {
+    return {
+      ...summary,
+      junk: false,
+      junkReason: "",
+      speech: "沒有詞綴相同的掛單，可能很稀有",
+    };
+  }
   const lowestChaos = chaosValue(summary.lowestAmount, summary.headlineCurrency, input.panel);
-  const valuable = suggestedChaos != null && suggestedChaos >= limit;
-  if (input.relaxed && summary.source === "listings" && valuable) {
+  if (input.relaxed && summary.source === "listings") {
     const next = {
       ...summary,
       junk: false,
@@ -319,17 +325,8 @@ function withJunkVerdict(
     };
     return { ...next, speech: `只找到放寬後的掛單。${sellSpeech(next)}` };
   }
-  if (summary.noIdentical || summary.source === "none") {
-    return {
-      ...summary,
-      junk: true,
-      junkReason: "同詞掛單 0 筆",
-      speech: "不太值錢，賣商店就好。同詞掛單 0 筆",
-    };
-  }
-  if (suggestedChaos != null && suggestedChaos < limit) {
-    const shown = lowestChaos != null ? lowestChaos : suggestedChaos;
-    const reason = `最低只要 ${formatAmount(Math.round(shown * 100) / 100)} 混沌石`;
+  if (summary.source === "listings" && lowestChaos != null && lowestChaos < limit) {
+    const reason = `最低只要 ${formatAmount(Math.round(lowestChaos * 100) / 100)} 混沌石`;
     return {
       ...summary,
       junk: true,

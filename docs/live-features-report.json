@@ -60,10 +60,10 @@
     }
   ],
   "summary": "最值錢的是「+28% 火焰抗性」。拿掉這條→ 37 筆、最低 1 混沌石",
-  "watchTarget": {
-    "amount": 1,
-    "currency": "chaos",
-    "currencyName": "混沌石"
+  "listed": {
+    "amount": 64,
+    "currency": "divine",
+    "currencyName": "神聖石"
   },
   "watchMatches": [
     {
@@ -71,7 +71,35 @@
       "amount": 1,
       "currency": "混沌石",
       "seller": "lintkey#9019"
+    },
+    {
+      "id": "196eea71c29c1512801044f273d9cb8f0155a9f2efae4f8e90dedb17c2c61fbd",
+      "amount": 5,
+      "currency": "神聖石",
+      "seller": "大俠漢堡堡#3322"
     }
   ],
-  "tradeUrl": "https://pathofexile.tw/trade2/search/poe2/%E7%93%A6%E7%88%BE%E5%85%8B%E6%8B%89%E6%96%AF%E5%BE%81%E6%9C%8D%E8%80%85/H4sIAAAAAAAAA32R226DMAyG38XXaCLGLE1fZVQoA1eKxmk5TK1Q3n0p3SYQYjc5-M_n37FncF774OA8wzh5Mw5wBsdNsPq9Y4jZoif5bQZ_nzipemghg6vpPNunYNoUNv3Umcb4lwdQF0pIOilBmN5-6S7ww6E3Kb3AGLMfiG8bCJUqSOZU7CA6HUKFxBIJSe4gPIQIMc9RKqQ9VB46_fMnivESL9lvj6qgRCuqUApSVXhFgWktcrlu3LOh9eq-Olptjb9vppJCaSCpOODPYKaeB38Eh4FrNzYf7N1fiXkGvb6lfUnRG9cc0M1obZg8txv3q-7cYh_jN6wxCoQ0AgAA"
+  "tradeUrl": "https://pathofexile.tw/trade2/search/poe2/%E7%93%A6%E7%88%BE%E5%85%8B%E6%8B%89%E6%96%AF%E5%BE%81%E6%9C%8D%E8%80%85/H4sIAAAAAAAAA32R226DMAyG38XXaCLGLE1fZVQoA1eKxmk5TK1Q3n0p3SYQYjc5-M_n37FncF774OA8wzh5Mw5wBsdNsPq9Y4jZoif5bQZ_nzipemghg6vpPNunYNoUNv3Umcb4lwdQF0pIOilBmN5-6S7ww6E3Kb3AGLMfiG8bCJUqSOZU7CA6HUKFxBIJSe4gPIQIMc9RKqQ9VB46_fMnivESL9lvj6qgRCuqUApSVXhFgWktcrlu3LOh9eq-Olptjb9vppJCaSCpOODPYKaeB38Eh4FrNzYf7N1fiXkGvb6lfUnRG9cc0M1obZg8txv3q-7cYh_jN6wxCoQ0AgAA",
+  "zeroListings": {
+    "total": 0,
+    "junk": false,
+    "speech": "沒有詞綴相同的掛單，可能很稀有",
+    "offerRelax": true,
+    "tradeUrl": "https://pathofexile.tw/trade2/search/poe2/%E7%93%A6%E7%88%BE%E5%85%8B%E6%8B%89%E6%96%AF%E5%BE%81%E6%9C%8D%E8%80%85/H4sIAAAAAAAAA4WS2YrDIBSG38XrUOJRo-mrTEowxoBMtroMLcF3H5vOMC1B5sbl_H5n4XdDzksfHDpvaFm9WWZ0Rk6rYGU3ahSLXU_yx4b8fdVJlXOPCjSY0Wv7FEyfwjbM-vR43BJCKlGXhND07kuOQT-yTyalBhxj8QPo2zoaZfz_EDuxHAZVTamAirEDhmkOEoBLwALEgSE5BKfugGPM8bFOfiaoa0J5SckBotmJCOHAgALlx-4gxku8FL9ONIGDgrTiDjdBlCVrAtW0awIbMHk16Wle-3J_OVppjb-__YAUSuanFpG-BrNOevY5ONneukV9au_-HCvQJG9p31NMxqkMrRZrw-p1_1Z9kKPby8f4Dd9HxGKgAgAA"
+  },
+  "cheapJunk": {
+    "total": 1,
+    "lowestText": "1 崇高石",
+    "lowestChaos": 0.02,
+    "junk": true,
+    "junkReason": "最低只要 0.02 混沌石",
+    "speech": "不太值錢，賣商店就好。最低只要 0.02 混沌石",
+    "tradeUrl": "https://pathofexile.tw/trade2/search/poe2/%E7%93%A6%E7%88%BE%E5%85%8B%E6%8B%89%E6%96%AF%E5%BE%81%E6%9C%8D%E8%80%85/H4sIAAAAAAAAA4WRWW6EMAyG75JnWmUjYbhKB6E0eKSobJOlmhHK3RugrUAU9cVy7Hz2b3tCzisfHConNIzeDD0qkQMdrHpvAcVsyaf024T8c4SUVX2DMnQzrQe7JkyTwvAYW6ONf52BmlOKMZUXytPfT9UGmDt0JpWnOMbsT4gISZgUjMsjRM4gxjAhqVcudpB6oPKFFTFWM_ctXQ-h94faJP47DrsUhHIspTjQnJ0poxKnNeQ0P44zQ1Wssh9h11BQEMkWXCeLcT77TXMNQua37brXWerNe-NaZY1_7m6ZQumMSSKCezBjB70_g0MPtRv0B3j3KxRn6yrxUqIzTp_QerA2jB6aXfebat3SPsYvAYhSdGoCAAA"
+  },
+  "ringNotJunk": {
+    "total": 5,
+    "lowestText": "1 混沌石",
+    "lowestChaos": 1,
+    "junk": false
+  }
 }

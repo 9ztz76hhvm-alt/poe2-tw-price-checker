@@ -180,9 +180,9 @@ describe("快速出售建議價", () => {
       usedStatCount: 3,
     });
     expect(sell.noIdentical).toBe(true);
-    expect(sell.junk).toBe(true);
-    expect(sell.junkReason).toBe("同詞掛單 0 筆");
-    expect(sell.speech).toBe("不太值錢，賣商店就好。同詞掛單 0 筆");
+    expect(sell.junk).toBe(false);
+    expect(sell.speech).toBe("沒有詞綴相同的掛單，可能很稀有");
+    expect(sell.speech).not.toContain("賣商店");
     expect(sell.offerRelax).toBe(true);
     const base = buildSellSummary({
       total: 0,
@@ -200,7 +200,25 @@ describe("快速出售建議價", () => {
     expect(shouldOfferRelax(0, 3, true)).toBe(false);
   });
 
-  it("建議掛換算後低於 1 混沌石時判定為垃圾", () => {
+  it("最低相同掛單剛好 1 混沌石時不叫垃圾", () => {
+    const groups = [group("chaos", [1, 2, 3])];
+    const sell = buildSellSummary({
+      total: 3,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 2,
+      panel: panel(),
+      junkChaosThreshold: 1,
+    });
+    expect(sell.lowestAmount).toBe(1);
+    expect(sell.junk).toBe(false);
+    expect(sell.speech).not.toContain("賣商店");
+  });
+
+  it("有相同掛單且最低價換算後低於 1 混沌石時才判定為垃圾", () => {
     const groups = [group("chaos", [0.5, 0.6, 0.8])];
     const sell = buildSellSummary({
       total: 3,

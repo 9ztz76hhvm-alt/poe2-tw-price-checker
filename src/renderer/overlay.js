@@ -136,6 +136,7 @@ function renderResult(result, searching) {
 
 function renderHeadline(result, searching) {
   const sell = result.sell || {};
+  const item = result.item || {};
   const parts = [];
   parts.push(`<p class="status-line muted" id="search-status">${searching ? "正在依目前條件重查…" : ""}</p>`);
   const count = sell.comparableCount || result.total || 0;
@@ -146,7 +147,12 @@ function renderHeadline(result, searching) {
     if (sell.offerRelax) parts.push(`<div class="sell-right"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
     parts.push(`</div>`);
   } else if (sell.source === "none" || sell.noIdentical) {
-    const emptyText = (result.filters && result.filters.searchMode) === "base" ? "沒有同底材掛單" : "沒有一模一樣的掛單";
+    const gemOrCurrency = item.rarity === "gem" || item.rarity === "currency" || String(item.itemClass || "").includes("寶石");
+    const emptyText = (result.filters && result.filters.searchMode) === "base"
+      ? "沒有同底材掛單"
+      : gemOrCurrency
+        ? "沒有一模一樣的掛單"
+        : "沒有詞綴相同的掛單，可能很稀有";
     parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div><div class="big">${emptyText}</div>`);
     parts.push(`<p class="sell-meta">沒有自動放寬條件。</p></div>`);
     if (sell.offerRelax) parts.push(`<div class="sell-right"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);

@@ -8,11 +8,13 @@ const { TradeClient } = require("../dist/main/trade-client.js");
 const { DEFAULT_SETTINGS } = require("../dist/shared/defaults.js");
 const { checkedMods, filtersWithoutMod, rankValuableMods, valuableSummary } = require("../dist/shared/valuable.js");
 const { listingCheaperThanListed, sellWatchAlertText, unseenWatchHits } = require("../dist/shared/watches.js");
-const { undercutPrice } = require("../dist/shared/sell.js");
+const { chaosValue, undercutPrice } = require("../dist/shared/sell.js");
 
 const settings = { ...DEFAULT_SETTINGS };
 const client = new TradeClient(mkdtempSync(join(tmpdir(), "poe2-tw-features-")), () => settings);
 const rareText = readFileSync(new URL("../tests/fixtures/rare-ring.txt", import.meta.url), "utf8");
+const bowText = readFileSync(new URL("../tests/fixtures/rare-bow.txt", import.meta.url), "utf8");
+const cheapText = readFileSync(new URL("../tests/fixtures/cheap-rare.txt", import.meta.url), "utf8");
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -65,6 +67,32 @@ const comparable = saved.listings.filter((listing) =>
 console.log("sell watch listed:", listed, "cheaper:", comparable.length, "unseen:", hits.length);
 if (hits[0]) console.log("sell alert:", sellWatchAlertText(hits[0], undercutPrice(hits[0].amount)));
 
+const bow = await client.checkClipboardText(bowText);
+assert(bow.ok, "稀有弓查價失敗");
+assert(String(bow.tradeUrl || "").startsWith("https://pathofexile.tw/"), "稀有弓網址不是台服");
+assert(bow.total === 0, "這次稀有弓預期沒有相同掛單，市場變了就重找樣本");
+assert(bow.sell?.junk === false, "0 筆相同掛單不該判定為垃圾");
+assert(bow.sell?.speech === "沒有詞綴相同的掛單，可能很稀有", "0 筆相同掛單的說明不正確");
+assert(!String(bow.sell?.speech || "").includes("賣商店"), "0 筆相同掛單不該叫人賣商店");
+assert(bow.sell?.offerRelax === true, "0 筆相同掛單應保留放寬條件");
+console.log("zero listings:", bow.sell?.speech, "relax", bow.sell?.offerRelax);
+
+const cheap = await client.checkClipboardText(cheapText);
+assert(cheap.ok, "低價稀有裝查價失敗");
+assert(String(cheap.tradeUrl || "").startsWith("https://pathofexile.tw/"), "低價稀有裝網址不是台服");
+const cheapChaos = chaosValue(cheap.sell?.lowestAmount, cheap.sell?.headlineCurrency, cheap.currencyPanel);
+assert(cheap.total > 0, "低價稀有裝沒有相同掛單，市場變了就重找樣本");
+assert(cheapChaos != null && cheapChaos < 1, `低價稀有裝最低價沒有低於 1 混沌石：${cheapChaos}`);
+assert(cheap.sell?.junk === true, "有相同掛單且最低價低於 1 混沌石時應判定為垃圾");
+assert(String(cheap.sell?.speech || "").includes("不太值錢，賣商店就好"), "垃圾判定沒有說賣商店");
+assert(String(cheap.sell?.junkReason || "").includes("混沌石"), "垃圾判定沒有寫換算後的混沌石原因");
+console.log("cheap junk:", cheap.total, cheap.sell?.lowestText, cheapChaos, cheap.sell?.speech);
+
+const ringChaos = chaosValue(rare.sell?.lowestAmount, rare.sell?.headlineCurrency, rare.currencyPanel);
+assert(rare.total > 0, "稀有戒指沒有相同掛單");
+assert(ringChaos != null && ringChaos >= 1, "稀有戒指最低價已低於 1 混沌石，不能拿來當非垃圾對照");
+assert(rare.sell?.junk === false, "最低相同掛單達到 1 混沌石時不該叫垃圾");
+
 const report = {
   league: rare.league,
   baselineTotal: rare.total,
@@ -79,6 +107,28 @@ const report = {
     seller: listing.account,
   })),
   tradeUrl: rare.tradeUrl,
+  zeroListings: {
+    total: bow.total,
+    junk: bow.sell?.junk,
+    speech: bow.sell?.speech,
+    offerRelax: bow.sell?.offerRelax,
+    tradeUrl: bow.tradeUrl,
+  },
+  cheapJunk: {
+    total: cheap.total,
+    lowestText: cheap.sell?.lowestText,
+    lowestChaos: cheapChaos,
+    junk: cheap.sell?.junk,
+    junkReason: cheap.sell?.junkReason,
+    speech: cheap.sell?.speech,
+    tradeUrl: cheap.tradeUrl,
+  },
+  ringNotJunk: {
+    total: rare.total,
+    lowestText: rare.sell?.lowestText,
+    lowestChaos: ringChaos,
+    junk: rare.sell?.junk,
+  },
 };
 writeFileSync(new URL("../docs/live-features-report.json", import.meta.url), `${JSON.stringify(report, null, 2)}\n`);
 assert(ranked.length === mods.length, "最值錢的詞沒有查完每一條");
