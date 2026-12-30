@@ -3,21 +3,48 @@ import { DEFAULT_SETTINGS } from "../src/shared/defaults";
 import { sanitizeSettings } from "../src/shared/settings-sanitize";
 import { dropCheapOutliers, shouldOfferRelax, undercutPrice, buildSellSummary } from "../src/shared/sell";
 import { overlaySizeForFont, stepFontSize } from "../src/shared/font";
-import type { PriceGroup, PriceListing } from "../src/shared/types";
+import type { CurrencyPanel, PriceGroup, PriceListing } from "../src/shared/types";
+
+const RATES: Record<string, { name: string; exaltedPerUnit: number }> = {
+  exalted: { name: "崇高石", exaltedPerUnit: 1 },
+  chaos: { name: "混沌石", exaltedPerUnit: 50 },
+  divine: { name: "神聖石", exaltedPerUnit: 820 },
+};
+
+function panel(): CurrencyPanel {
+  return {
+    league: "標準模式",
+    fetchedAt: "",
+    unit: "exalted",
+    unitName: "崇高石",
+    rates: Object.entries(RATES).map(([id, rate]) => ({ id, name: rate.name, exaltedPerUnit: rate.exaltedPerUnit })),
+    source: "trade2-exchange",
+    sourceNote: "",
+  };
+}
 
 function listing(amount: number, currency = "chaos", account = "a"): PriceListing {
-  return { amount, currency, currencyName: currency === "chaos" ? "混沌石" : "神聖石", account, itemName: "x" };
+  const rate = RATES[currency];
+  return {
+    amount,
+    currency,
+    currencyName: rate?.name || currency,
+    account,
+    itemName: "x",
+    convertedAmount: rate ? Math.round(amount * rate.exaltedPerUnit * 100) / 100 : undefined,
+  };
 }
 
 function group(currency: string, amounts: number[]): PriceGroup {
-  const listings = amounts.map((amount, index) => listing(amount, currency, `s${index}`));
+  const listings = amounts.map((amount, index) => listing(amount, currency, `${currency}-${index}`));
+  const sorted = [...amounts].sort((a, b) => a - b);
   return {
     currency,
-    currencyName: currency === "chaos" ? "混沌石" : "神聖石",
+    currencyName: RATES[currency]?.name || currency,
     count: listings.length,
-    min: Math.min(...amounts),
-    median: amounts[0],
-    samples: amounts,
+    min: sorted[0],
+    median: sorted[Math.floor(sorted.length / 2)],
+    samples: sorted.slice(0, 5),
     listings,
   };
 }
@@ -32,22 +59,95 @@ describe("快速出售建議價", () => {
     expect(undercutPrice(1)).toBe(1);
   });
 
-  it("標題價用最常用的通貨，並在掛單太少時提供放寬", () => {
+  it("掛單太少時仍用換算後最低價，並提供放寬", () => {
+    const groups = [group("chaos", [10, 12]), group("divine", [1])];
     const sell = buildSellSummary({
       total: 2,
-      listings: [listing(10), listing(12), listing(1, "divine", "d")],
-      groups: [group("chaos", [10, 12]), group("divine", [1])],
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
       exchange: [],
       itemIsCurrency: false,
       relaxed: false,
       usedStatCount: 4,
+      panel: panel(),
     });
     expect(sell.headlineCurrency).toBe("chaos");
     expect(sell.lowestAmount).toBe(10);
+    expect(sell.lowestText).toBe("10 混沌石");
     expect(sell.suggestedAmount).toBe(9);
+    expect(sell.suggestedText).toBe("9 混沌石");
     expect(sell.fewListings).toBe(true);
     expect(sell.offerRelax).toBe(true);
     expect(sell.speech).toContain("很少");
+  });
+
+  it("神聖石賣家比較多時，標題仍用換算後更便宜的混沌石", () => {
+    const groups = [group("chaos", [10, 15, 30]), group("divine", [4, 5, 11, 38, 40, 42])];
+    const sell = buildSellSummary({
+      total: 9,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 5,
+      panel: panel(),
+    });
+    expect(groups.find((entry) => entry.currency === "divine")?.count).toBeGreaterThan(
+      groups.find((entry) => entry.currency === "chaos")?.count || 0,
+    );
+    expect(listing(10, "chaos").convertedAmount).toBe(500);
+    expect(listing(4, "divine").convertedAmount).toBe(3280);
+    expect(sell.headlineCurrency).toBe("chaos");
+    expect(sell.lowestAmount).toBe(10);
+    expect(sell.lowestText).toBe("10 混沌石");
+    expect(sell.lowestEquivalentText).toBe("≈ 0.61 神聖石");
+    expect(sell.suggestedAmount).toBe(9);
+    expect(sell.suggestedText).toBe("9 混沌石");
+    expect(sell.suggestedEquivalentText).toBe("≈ 0.55 神聖石");
+    expect(sell.speech).toContain("最低賣 10 混沌石（約 0.61 神聖石）");
+    expect(sell.speech).toContain("建議掛 9 混沌石（約 0.55 神聖石）");
+    expect(sell.speech).not.toContain("最低賣 4 神聖石");
+    expect(sell.rule).toContain("所有通貨");
+    expect(sell.otherLows.some((row) => row.text === "4 神聖石")).toBe(true);
+  });
+
+  it("建議價用跨通貨換算後的真實賣家，並略過明顯低價", () => {
+    const groups = [group("chaos", [1, 10, 11]), group("divine", [4, 5, 11, 38])];
+    const sell = buildSellSummary({
+      total: 7,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 4,
+      panel: panel(),
+    });
+    expect(sell.lowestAmount).toBe(1);
+    expect(sell.lowestText).toBe("1 混沌石");
+    expect(sell.ignoredOutliers).toBe(1);
+    expect(sell.suggestedAmount).toBe(9);
+    expect(sell.suggestedText).toBe("9 混沌石");
+    expect(sell.headlineCurrency).toBe("chaos");
+  });
+
+  it("最便宜掛單已是最常用通貨時，不必再換算一次", () => {
+    const groups = [group("divine", [4, 5, 11]), group("chaos", [80, 90])];
+    const sell = buildSellSummary({
+      total: 5,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 3,
+      panel: panel(),
+    });
+    expect(sell.headlineCurrency).toBe("divine");
+    expect(sell.lowestText).toBe("4 神聖石");
+    expect(sell.lowestEquivalentText).toBe("");
+    expect(sell.suggestedText).toBe("3 神聖石");
   });
 
   it("沒有一模一樣的掛單時不假裝有價格", () => {

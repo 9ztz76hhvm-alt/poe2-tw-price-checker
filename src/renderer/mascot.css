@@ -78,6 +78,10 @@ html, body {
   font-size: calc(var(--font) * 1.55);
 }
 .speech .num.good { color: var(--good); font-size: calc(var(--font) * 1.25); }
+.speech .equiv {
+  color: var(--muted);
+  font-size: calc(var(--font) * 0.92);
+}
 .speech .hint {
   display: block;
   margin-top: 8px;

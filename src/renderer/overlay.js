@@ -112,13 +112,20 @@ function renderHeadline(result, searching) {
   } else {
     parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">市場最低價（詞綴相同 ${count} 筆）</div>`);
     parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}</div>`);
+    if (sell.lowestEquivalentText) {
+      parts.push(`<div class="equiv">${escapeHtml(sell.lowestEquivalentText)}</div>`);
+    }
     if (sell.otherLows && sell.otherLows.length) {
       parts.push(`<div class="other-lows">其他通貨最低：${sell.otherLows.map((row) => escapeHtml(row.text)).join(" · ")}</div>`);
     }
     parts.push(`</div><div class="sell-right"><div class="label">快速出售建議價</div><div class="suggest-row">`);
     parts.push(`<strong title="${escapeHtml(sell.rule || "")}">${escapeHtml(sell.suggestedText || "—")}</strong>`);
     if (sell.copyText) parts.push(`<button type="button" class="copy-btn" id="copy-suggest">複製</button>`);
-    parts.push(`</div></div>`);
+    parts.push(`</div>`);
+    if (sell.suggestedEquivalentText) {
+      parts.push(`<div class="equiv">${escapeHtml(sell.suggestedEquivalentText)}</div>`);
+    }
+    parts.push(`</div>`);
     const extras = [];
     if (sell.fewListings) extras.push("一模一樣詞綴的掛單很少。");
     if (result.relaxed && result.relaxChanges && result.relaxChanges.length) {

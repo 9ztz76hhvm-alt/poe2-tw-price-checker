@@ -88,6 +88,7 @@ interface SmokeReport {
   itemName: string;
   filterToggleOk: boolean;
   groupedSortOk: boolean;
+  headlineConvertedOk: boolean;
   tradeHotkeyRegistered: boolean;
   tradeHotkey: string;
   tradeOpenOk: boolean;
@@ -219,6 +220,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     itemName: "",
     filterToggleOk: false,
     groupedSortOk: false,
+    headlineConvertedOk: false,
     tradeHotkeyRegistered: ctx.tradeHotkeyRegistered,
     tradeHotkey: ctx.getTradeHotkey(),
     tradeOpenOk: false,
@@ -297,6 +299,20 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     await delay(400);
     const rareResult = ctx.getLastResult();
     const enabled = rareResult?.filters.mods.find((mod) => mod.enabled);
+    const priced = (rareResult?.listings || []).filter((listing) => listing.convertedAmount != null);
+    const cheapest = [...priced].sort((a, b) => (a.convertedAmount || 0) - (b.convertedAmount || 0))[0];
+    report.headlineConvertedOk = Boolean(
+      rareResult?.sell &&
+        ((rareResult.listings || []).length === 0 ||
+          (cheapest &&
+            rareResult.sell.headlineCurrency === cheapest.currency &&
+            rareResult.sell.lowestAmount === cheapest.amount)),
+    );
+    if (!report.headlineConvertedOk) {
+      report.errors.push(
+        `標題最低價沒有用換算後最便宜的掛單：${rareResult?.sell?.lowestText || "無"}，實際最便宜是 ${cheapest ? `${cheapest.amount} ${cheapest.currencyName}` : "無"}`,
+      );
+    }
     report.strictModsOk = Boolean(
       rareResult?.filters.mods.some((mod) => mod.kind === "implicit" && mod.enabled) &&
         rareResult.filters.corrupted === "false" &&
@@ -437,6 +453,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.strictModsOk &&
     report.noSilentRelaxOk &&
     report.groupedSortOk &&
+    report.headlineConvertedOk &&
     report.tradeHotkeyRegistered &&
     report.tradeOpenOk &&
     report.tradeHomeOk &&

@@ -2,7 +2,7 @@ import type { CurrencyPanel, ExchangeQuote, PriceGroup, PriceListing, SellSummar
 
 export const FEW_LISTING_COUNT = 3;
 export const SELL_RULE =
-  "建議價會先略過明顯低得不合理的掛單（不到下一筆最便宜掛單的一半），再看同一通貨裡最便宜的真實賣家。建議價比這批最低價少 1（價格是 1 時維持 1），方便比較快賣掉。";
+  "市場最低價是詞綴相同的掛單裡，用台服即時比值換成崇高石後最便宜的那一筆，並顯示該掛單原本的通貨。建議價會把所有通貨的掛單都換成崇高石再由低到高排；若最便宜的一筆不到下一筆的一半，就視為明顯低價或假掛單並略過，而且至少要有 3 筆才能這樣判斷。建議價用剩下最便宜那筆的原通貨，整數價少 1（價格是 1 時維持 1）。";
 
 export function formatAmount(value: number): string {
   if (!Number.isFinite(value)) return "—";
@@ -99,8 +99,8 @@ export function buildSellSummary(input: {
     });
   }
 
-  const group = pickHeadlineGroup(input.groups, input.panel);
-  if (!group) {
+  const ranked = rankListings(input.listings, input.groups, input.panel);
+  if (!ranked.length) {
     return finishSummary({
       source: "none",
       comparableCount,
@@ -120,13 +120,16 @@ export function buildSellSummary(input: {
     });
   }
 
-  const amounts = group.listings.map((listing) => listing.amount);
-  const outliers = dropCheapOutliers(amounts);
-  const realLowest = outliers.kept[0] ?? group.min;
-  const marketLowest = group.min;
-  const suggested = undercutPrice(realLowest);
+  const cheapest = ranked[0];
+  const outliers = dropCheapOutliers(ranked.map((row) => row.value));
+  const real = ranked[outliers.ignored] ?? cheapest;
+  const suggested = undercutPrice(real.listing.amount);
+  const common = pickMostCommonGroup(input.groups, input.panel);
+  const lowestEquivalentText = equivalentInCommon(cheapest.value, cheapest.listing.currency, common, input.groups, input.panel);
+  const suggestedValue = real.listing.amount > 0 ? real.value * (suggested / real.listing.amount) : real.value;
+  const suggestedEquivalentText = equivalentInCommon(suggestedValue, real.listing.currency, common, input.groups, input.panel);
   const otherLows = input.groups
-    .filter((entry) => entry.currency !== group.currency)
+    .filter((entry) => entry.currency !== cheapest.listing.currency)
     .map((entry) => ({
       currency: entry.currency,
       currencyName: entry.currencyName,
@@ -140,58 +143,144 @@ export function buildSellSummary(input: {
     fewListings,
     noIdentical: false,
     offerRelax,
-    headlineCurrency: group.currency,
-    headlineCurrencyName: group.currencyName,
-    lowestAmount: marketLowest,
-    lowestText: priceText(marketLowest, group.currencyName),
+    headlineCurrency: cheapest.listing.currency,
+    headlineCurrencyName: cheapest.listing.currencyName,
+    lowestAmount: cheapest.listing.amount,
+    lowestText: priceText(cheapest.listing.amount, cheapest.listing.currencyName),
+    lowestEquivalentText,
     otherLows,
     suggestedAmount: suggested,
-    suggestedText: priceText(suggested, group.currencyName),
-    copyText: priceText(suggested, group.currencyName),
+    suggestedText: priceText(suggested, real.listing.currencyName),
+    suggestedEquivalentText,
+    copyText: priceText(suggested, real.listing.currencyName),
     ignoredOutliers: outliers.ignored,
     relaxed: input.relaxed,
   });
 }
 
-function pickHeadlineGroup(groups: PriceGroup[], panel?: CurrencyPanel | null): PriceGroup | null {
+interface RankedListing {
+  listing: PriceListing;
+  value: number;
+}
+
+function rankListings(
+  listings: PriceListing[],
+  groups: PriceGroup[],
+  panel?: CurrencyPanel | null,
+): RankedListing[] {
+  const source = listings.length ? listings : groups.flatMap((group) => group.listings);
+  const converted = source
+    .map((listing) => {
+      const value = listingExalted(listing, panel);
+      return value == null ? null : { listing, value };
+    })
+    .filter((row): row is RankedListing => row != null)
+    .sort((a, b) => a.value - b.value || a.listing.amount - b.listing.amount);
+  if (converted.length) return converted;
+
+  const currencies = new Set(source.map((listing) => listing.currency));
+  if (currencies.size !== 1) return [];
+  return source
+    .filter((listing) => Number.isFinite(listing.amount))
+    .map((listing) => ({ listing, value: listing.amount }))
+    .sort((a, b) => a.value - b.value || a.listing.amount - b.listing.amount);
+}
+
+function listingExalted(listing: PriceListing, panel?: CurrencyPanel | null): number | undefined {
+  if (listing.convertedAmount != null && Number.isFinite(listing.convertedAmount)) return listing.convertedAmount;
+  if (listing.currency === "exalted") return listing.amount;
+  const rate = currencyRate(listing.currency, panel);
+  if (rate == null) return undefined;
+  return Math.round(listing.amount * rate * 100) / 100;
+}
+
+function currencyRate(currency: string, panel?: CurrencyPanel | null, groups: PriceGroup[] = []): number | undefined {
+  if (currency === "exalted") return 1;
+  const listed = panel?.rates.find((entry) => entry.id === currency)?.exaltedPerUnit;
+  if (listed != null && Number.isFinite(listed) && listed > 0) return listed;
+  const group = groups.find((entry) => entry.currency === currency);
+  const sample = group?.listings.find((listing) => listing.convertedAmount != null && listing.amount > 0);
+  if (sample?.convertedAmount != null) return sample.convertedAmount / sample.amount;
+  return undefined;
+}
+
+function pickMostCommonGroup(groups: PriceGroup[], panel?: CurrencyPanel | null): PriceGroup | null {
   if (!groups.length) return null;
   return [...groups].sort((a, b) => {
     if (b.count !== a.count) return b.count - a.count;
-    const aValue = converted(a, panel);
-    const bValue = converted(b, panel);
+    const aValue = groupConvertedMin(a, panel);
+    const bValue = groupConvertedMin(b, panel);
     if (aValue != null && bValue != null && aValue !== bValue) return aValue - bValue;
-    return a.min - b.min;
+    return a.currency.localeCompare(b.currency);
   })[0];
 }
 
-function converted(group: PriceGroup, panel?: CurrencyPanel | null): number | undefined {
+function groupConvertedMin(group: PriceGroup, panel?: CurrencyPanel | null): number | undefined {
   const values = group.listings
-    .map((listing) => listing.convertedAmount)
-    .filter((value): value is number => value != null && Number.isFinite(value));
+    .map((listing) => listingExalted(listing, panel))
+    .filter((value): value is number => value != null);
   if (values.length) return Math.min(...values);
-  if (group.currency === "exalted") return group.min;
-  const rate = panel?.rates.find((entry) => entry.id === group.currency)?.exaltedPerUnit;
-  return rate != null ? group.min * rate : undefined;
+  return undefined;
+}
+
+function equivalentInCommon(
+  exalted: number,
+  listingCurrency: string,
+  common: PriceGroup | null,
+  groups: PriceGroup[],
+  panel?: CurrencyPanel | null,
+): string {
+  if (!common || common.currency === listingCurrency) return "";
+  const rate = currencyRate(common.currency, panel, groups);
+  if (rate == null || rate <= 0 || !Number.isFinite(exalted)) return "";
+  const amount = Math.round((exalted / rate) * 100) / 100;
+  return `≈ ${priceText(amount, common.currencyName)}`;
 }
 
 function finishSummary(
-  partial: Omit<SellSummary, "rule" | "speech">,
+  partial: Omit<SellSummary, "rule" | "speech" | "lowestEquivalentText" | "suggestedEquivalentText"> &
+    Partial<Pick<SellSummary, "lowestEquivalentText" | "suggestedEquivalentText">>,
 ): SellSummary {
-  return {
+  const summary = {
+    lowestEquivalentText: "",
+    suggestedEquivalentText: "",
     ...partial,
     rule: SELL_RULE,
-    speech: sellSpeech(partial),
+  };
+  return {
+    ...summary,
+    speech: sellSpeech(summary),
   };
 }
 
-export function sellSpeech(summary: Pick<SellSummary, "source" | "noIdentical" | "fewListings" | "comparableCount" | "lowestText" | "suggestedText" | "relaxed">): string {
+function spokenPrice(text: string, equivalent: string): string {
+  if (!text) return text;
+  if (!equivalent) return text;
+  return `${text}（約 ${equivalent.replace(/^≈\s*/, "")}）`;
+}
+
+export function sellSpeech(
+  summary: Pick<
+    SellSummary,
+    | "source"
+    | "noIdentical"
+    | "fewListings"
+    | "comparableCount"
+    | "lowestText"
+    | "suggestedText"
+    | "relaxed"
+  > &
+    Partial<Pick<SellSummary, "lowestEquivalentText" | "suggestedEquivalentText">>,
+): string {
   if (summary.noIdentical || summary.source === "none") {
     return summary.relaxed
       ? "放寬之後還是沒找到可以對照的掛單。"
       : "市場上沒有一模一樣詞綴的掛單。";
   }
+  const lowest = spokenPrice(summary.lowestText, summary.lowestEquivalentText || "");
+  const suggested = spokenPrice(summary.suggestedText, summary.suggestedEquivalentText || "");
   if (summary.fewListings) {
-    return `詞綴一模一樣的很少，只有 ${summary.comparableCount} 筆～最低賣 ${summary.lowestText}，建議掛 ${summary.suggestedText}。`;
+    return `詞綴一模一樣的很少，只有 ${summary.comparableCount} 筆～最低賣 ${lowest}，建議掛 ${suggested}。`;
   }
-  return `詞綴一模一樣的有 ${summary.comparableCount} 筆～最低賣 ${summary.lowestText}，建議掛 ${summary.suggestedText} 就能快賣！`;
+  return `詞綴一模一樣的有 ${summary.comparableCount} 筆～最低賣 ${lowest}，建議掛 ${suggested} 就能快賣！`;
 }

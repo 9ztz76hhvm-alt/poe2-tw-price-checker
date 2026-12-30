@@ -411,13 +411,15 @@ function sellSpeechHtml(sell: PriceCheckResult["sell"]): string {
   }
   const lowest = `<span class="num">${escapeHtml(sell.lowestText)}</span>`;
   const suggested = `<span class="num good">${escapeHtml(sell.suggestedText)}</span>`;
+  const lowestEquiv = sell.lowestEquivalentText ? ` <span class="equiv">${escapeHtml(sell.lowestEquivalentText)}</span>` : "";
+  const suggestedEquiv = sell.suggestedEquivalentText ? ` <span class="equiv">${escapeHtml(sell.suggestedEquivalentText)}</span>` : "";
   const copy = sell.copyText
     ? ` <button type="button" class="copy-inline" data-copy="${escapeHtml(sell.copyText)}">複製</button>`
     : "";
   const lead = sell.fewListings
     ? `詞綴一模一樣的很少，只有 <span class="num">${sell.comparableCount}</span> 筆～`
     : `詞綴一模一樣的有 <span class="num">${sell.comparableCount}</span> 筆～`;
-  return `<p class="lead">${lead}</p><p class="price-line">最低賣 ${lowest}</p><p>建議掛 ${suggested}${copy} 就能快賣！</p><span class="hint">點我看完整明細 ▸</span>`;
+  return `<p class="lead">${lead}</p><p class="price-line">最低賣 ${lowest}${lowestEquiv}</p><p>建議掛 ${suggested}${suggestedEquiv}${copy} 就能快賣！</p><span class="hint">點我看完整明細 ▸</span>`;
 }
 
 function escapeHtml(value: string): string {

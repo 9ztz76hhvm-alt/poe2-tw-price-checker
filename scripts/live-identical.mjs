@@ -9,6 +9,7 @@ const { DEFAULT_SETTINGS } = require("../dist/shared/defaults.js");
 const { defaultSearchFilters } = require("../dist/shared/filters.js");
 const { parseItemText } = require("../dist/shared/parser.js");
 const { buildTradeQuery } = require("../dist/shared/query.js");
+const { dropCheapOutliers, undercutPrice } = require("../dist/shared/sell.js");
 
 const TRADE_HOST = "https://pathofexile.tw";
 const USER_AGENT = "Poe2TwPriceCheck/1.1.1 (+https://pathofexile.tw/trade2; unofficial price checker)";
@@ -188,23 +189,31 @@ async function checkText(name, text) {
     method: "POST",
     body: JSON.stringify(looseBody),
   });
-  const ids = (search.result || []).slice(0, 10);
-  const fetched = ids.length
-    ? await tradeFetch(`/api/trade2/fetch/${ids.join(",")}?query=${encodeURIComponent(search.id)}&realm=poe2`)
-    : { result: [] };
-  const officialLows = {};
+  const firstIds = (search.result || []).slice(0, 10);
+  const extraIds = (search.result || []).slice(10, Math.min(search.total || 0, 20));
+  const firstTen = firstIds.length
+    ? (await tradeFetch(`/api/trade2/fetch/${firstIds.join(",")}?query=${encodeURIComponent(search.id)}&realm=poe2`)).result || []
+    : [];
+  let extraRows = [];
+  if (extraIds.length) {
+    await delay(12000);
+    extraRows = (await tradeFetch(`/api/trade2/fetch/${extraIds.join(",")}?query=${encodeURIComponent(search.id)}&realm=poe2`)).result || [];
+  }
+  const fetchedRows = [...firstTen, ...extraRows];
   const mismatches = [];
-  for (const row of fetched.result || []) {
-    const amount = row?.listing?.price?.amount;
-    const currency = row?.listing?.price?.currency;
-    if (amount != null && currency && (officialLows[currency] == null || amount < officialLows[currency])) {
-      officialLows[currency] = amount;
-    }
+  for (const row of firstTen) {
     const missing = listingHasRequiredMods(row.item || {}, filters);
     if (missing.length) mismatches.push({ id: row.id, missing });
   }
-  const headlineCurrency = app.sell?.headlineCurrency;
-  const officialHeadline = headlineCurrency ? officialLows[headlineCurrency] : undefined;
+  const currencies = [...new Set(fetchedRows.map((row) => row?.listing?.price?.currency).filter(Boolean).concat(["divine", "chaos", "exalted"]))];
+  await delay(12000);
+  const panel = firstTen.length ? await client.getCurrencyPanel(league, false, currencies) : null;
+  const officialRanked = rankOfficial(firstTen, panel);
+  const officialCheapest = officialRanked[0] || null;
+  const widerCheapest = rankOfficial(fetchedRows, panel)[0] || null;
+  const officialOutliers = dropCheapOutliers(officialRanked.map((entry) => entry.exalted));
+  const officialReal = officialRanked[officialOutliers.ignored] || officialCheapest;
+  const officialSuggested = officialReal ? undercutPrice(officialReal.amount) : null;
   const row = {
     name,
     item: item.displayName || item.name,
@@ -216,10 +225,19 @@ async function checkText(name, text) {
     sameBaseTotal: loose.total,
     unmatchedMods: app.unmatchedMods || [],
     appLowest: app.sell?.lowestText || "",
-    officialHeadlineLowest: officialHeadline ?? null,
-    headlineCurrency,
+    appLowestEquivalent: app.sell?.lowestEquivalentText || "",
+    appSuggested: app.sell?.suggestedText || "",
+    officialHeadlineLowest: officialCheapest?.amount ?? null,
+    officialHeadlineCurrency: officialCheapest?.currency || "",
+    officialHeadlineExalted: officialCheapest?.exalted ?? null,
+    officialSuggestedAmount: officialSuggested,
+    officialSuggestedCurrency: officialReal?.currency || "",
+    headlineCurrency: app.sell?.headlineCurrency || "",
     listingMismatches: mismatches.length,
     queryHasAllEnabledMods: built.usedStats.length >= filters.mods.filter((mod) => mod.enabled && mod.statId).length,
+    cheaperBeyondFetchWindow: Boolean(
+      widerCheapest && officialCheapest && widerCheapest.exalted + 0.001 < officialCheapest.exalted,
+    ),
   };
   report.push(row);
   console.log(JSON.stringify(row, null, 2));
@@ -229,9 +247,50 @@ async function checkText(name, text) {
   assert(search.total <= loose.total, `${name} identical-mod total ${search.total} exceeded same-base total ${loose.total}`);
   assert(row.queryHasAllEnabledMods, `${name} query missing enabled mods`);
   assert(mismatches.length === 0, `${name} official listings missing required mods: ${JSON.stringify(mismatches)}`);
-  if (app.sell?.lowestAmount != null && officialHeadline != null) {
-    assert(app.sell.lowestAmount === officialHeadline, `${name} headline ${app.sell.lowestAmount} != official ${officialHeadline}`);
+  if (officialCheapest) {
+    assert(app.sell?.headlineCurrency === officialCheapest.currency, `${name} headline currency ${app.sell?.headlineCurrency} != official ${officialCheapest.currency}`);
+    assert(app.sell?.lowestAmount === officialCheapest.amount, `${name} headline ${app.sell?.lowestAmount} != official converted cheapest ${officialCheapest.amount} ${officialCheapest.currency}`);
   }
+  if (officialReal && officialSuggested != null) {
+    assert(app.sell?.suggestedAmount === officialSuggested, `${name} suggestion ${app.sell?.suggestedAmount} != official ${officialSuggested}`);
+    const suggestedCurrency = (app.sell?.suggestedText || "").includes(currencyName(officialReal.currency, panel))
+      ? officialReal.currency
+      : "";
+    assert(suggestedCurrency === officialReal.currency, `${name} suggestion currency mismatch: ${app.sell?.suggestedText}`);
+  }
+  assert(!row.cheaperBeyondFetchWindow, `${name} found a cheaper converted listing beyond the first 10 search results`);
+}
+
+function currencyName(currency, panel) {
+  return panel?.rates?.find((rate) => rate.id === currency)?.name || currency;
+}
+
+function exaltedRate(currency, panel) {
+  if (currency === "exalted") return 1;
+  const rate = panel?.rates?.find((entry) => entry.id === currency)?.exaltedPerUnit;
+  return rate != null && Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
+function rankOfficial(rows, panel) {
+  const best = new Map();
+  rows.forEach((row, index) => {
+    const amount = row?.listing?.price?.amount;
+    const currency = row?.listing?.price?.currency;
+    const rate = exaltedRate(currency, panel);
+    if (amount == null || !currency || rate == null) return;
+    const account = row?.listing?.account?.name || `anon-${index}`;
+    const key = `${currency}::${account}`;
+    const current = best.get(key);
+    if (!current || amount < current.amount) {
+      best.set(key, {
+        amount,
+        currency,
+        account,
+        exalted: Math.round(amount * rate * 100) / 100,
+      });
+    }
+  });
+  return [...best.values()].sort((a, b) => a.exalted - b.exalted || a.amount - b.amount);
 }
 
 for (const [name, file] of ITEMS) {

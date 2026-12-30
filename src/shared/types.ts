@@ -262,9 +262,11 @@ export interface SellSummary {
   headlineCurrencyName: string;
   lowestAmount: number | null;
   lowestText: string;
+  lowestEquivalentText: string;
   otherLows: SellPriceLine[];
   suggestedAmount: number | null;
   suggestedText: string;
+  suggestedEquivalentText: string;
   copyText: string;
   ignoredOutliers: number;
   relaxed: boolean;
