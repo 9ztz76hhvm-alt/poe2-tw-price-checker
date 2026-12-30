@@ -286,6 +286,26 @@ export interface SellSummary {
   speech: string;
 }
 
+export interface CheapListRow {
+  rank: number;
+  id?: string;
+  amount: number;
+  currency: string;
+  currencyName: string;
+  priceText: string;
+  equivalentText: string;
+  itemLevel?: number;
+  skippedOutlier: boolean;
+  convertedExalted: number | null;
+  account: string;
+}
+
+export interface CheapListView {
+  rows: CheapListRow[];
+  rateText: string;
+  fetchedAt: string;
+}
+
 export interface PriceCheckResult {
   ok: boolean;
   error?: string;
@@ -307,6 +327,7 @@ export interface PriceCheckResult {
   currencyPanel?: CurrencyPanel;
   usedStatCount: number;
   sell: SellSummary;
+  cheapList?: CheapListView;
 }
 
 export interface AppSettings {

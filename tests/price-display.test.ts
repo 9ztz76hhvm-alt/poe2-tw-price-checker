@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { groupSummaryText, renderGroupSummaryHtml, sellSpeechHtml } from "../src/shared/price-display";
 import { buildSellSummary } from "../src/shared/sell";
+import { buildCheapList } from "../src/shared/cheap-list";
 import { groupAndSortListings } from "../src/shared/sort";
 import type { CurrencyPanel, PriceCheckResult, PriceListing } from "../src/shared/types";
 
@@ -113,6 +114,8 @@ function sampleResult(): PriceCheckResult {
     usedStatCount: 4,
     relaxed: false,
     sell,
+    cheapList: buildCheapList(arranged.listings, panel, sell.ignoredOutliers),
+    currencyPanel: panel,
     notes: [],
     tradeUrl: "https://pathofexile.tw/trade2/search/poe2/test",
   };
@@ -199,13 +202,22 @@ describe("畫面只顯示真實掛單價", () => {
 
   it("浮窗實際渲染後沒有中位或平均", async () => {
     const text = await loadOverlay(sampleResult());
-    expect(text).toContain("最低 10");
-    expect(text).toContain("第二低 15");
-    expect(text).toContain("3 位賣家");
+    expect(text).toContain("前 10 便宜");
+    expect(text).toContain("1 神聖石 = 820 崇高石");
+    expect(text).toContain("10 混沌石");
+    expect(text).toContain("≈ 500 崇高石");
+    expect(text).toContain("4 神聖石");
+    expect(text).toContain("依通貨分組");
+    expect(text).not.toContain("3 位賣家");
     expect(text).toContain("最低賣");
     expect(text).toContain("建議掛");
     expect(text).toContain("複製");
     expect(text).not.toContain("加入提醒");
+    document.getElementById("groups-toggle")?.dispatchEvent(new window.Event("click"));
+    const opened = document.body.innerText || document.body.textContent || "";
+    expect(opened).toContain("最低 10");
+    expect(opened).toContain("第二低 15");
+    expect(opened).toContain("3 位賣家");
     assertNoMedianWords(text);
     assertNoMedianWords(document.body.innerHTML);
   });
@@ -268,10 +280,18 @@ describe("畫面只顯示真實掛單價", () => {
     result.groups = arranged.groups;
     result.total = listings.length;
     result.sell = sell;
+    result.currencyPanel = panel;
+    result.cheapList = buildCheapList(arranged.listings, panel, sell.ignoredOutliers);
     const text = await loadOverlay(result);
     expect(text).toContain("最低 1 混沌石");
     expect(text).toContain("（疑似誤標，已略過）");
     expect(text).toContain("4 神聖石");
+    expect(text).toContain("前 10 便宜");
+    expect(text).toContain("1 混沌石");
+    expect(text).toContain("疑似誤標");
+    expect(text).toContain("≈ 50 崇高石");
+    expect(text).toContain("≈ 5 神聖石");
+    expect(text).toContain("1 神聖石 = 820 崇高石");
     expect(text).not.toContain("64 神聖石");
     const html = sellSpeechHtml(sell);
     expect(html).toContain("最低 1 混沌石");

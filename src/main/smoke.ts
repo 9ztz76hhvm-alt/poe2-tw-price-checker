@@ -110,6 +110,7 @@ interface SmokeReport {
   watchOk: boolean;
   junkRuleOk: boolean;
   outlierRuleOk: boolean;
+  cheapListOk: boolean;
   toastOk: boolean;
   foregroundTitle: string;
   elevated: boolean | null;
@@ -249,6 +250,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     watchOk: false,
     junkRuleOk: false,
     outlierRuleOk: false,
+    cheapListOk: false,
     toastOk: false,
     foregroundTitle: "",
     elevated: isCurrentProcessElevated(),
@@ -376,6 +378,26 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     if (!report.outlierRuleOk) {
       report.errors.push(
         `建議價略過規則不對：略過 ${ignored} 筆，建議 ${rareResult?.sell?.suggestedText || "無"}，第二低換算 ${secondConverted ?? "無"}`,
+      );
+    }
+    const cheapRows = rareResult?.cheapList?.rows || [];
+    const expectedCheap = [...priced]
+      .sort((a, b) => (a.convertedAmount || 0) - (b.convertedAmount || 0))
+      .slice(0, 10);
+    const cheapOrderOk = cheapRows.length === Math.min(10, expectedCheap.length)
+      && cheapRows.every((row, index) => row.amount === expectedCheap[index].amount && row.currency === expectedCheap[index].currency);
+    const groupsHidden = !overlayText.includes("位賣家");
+    report.cheapListOk = Boolean(
+      overlayText.includes("前 10 便宜") &&
+        overlayText.includes("1 神聖石 =") &&
+        overlayText.includes("依通貨分組") &&
+        cheapOrderOk &&
+        groupsHidden &&
+        (!shouldDrop || cheapRows[0]?.skippedOutlier),
+    );
+    if (!report.cheapListOk) {
+      report.errors.push(
+        `前 10 便宜清單不對：${cheapRows.map((row) => row.priceText).join("、") || "無"}`,
       );
     }
     const ringMins = Object.fromEntries((rareResult?.filters.mods || []).map((mod) => [mod.text, mod.min]));
@@ -536,8 +558,8 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     const toolText = overlayForTools && !overlayForTools.isDestroyed()
       ? String(await overlayForTools.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
       : "";
-    if (!toolText.includes("最值錢的詞") || !toolText.includes("最低賣") || !toolText.includes("建議掛") || !toolText.includes("複製")) {
-      report.errors.push("浮窗第一眼沒有最低賣、建議掛、複製或最值錢的詞");
+    if (!toolText.includes("最值錢的詞") || !toolText.includes("最低賣") || !toolText.includes("建議掛") || !toolText.includes("複製") || !toolText.includes("前 10 便宜")) {
+      report.errors.push("浮窗第一眼沒有最低賣、建議掛、複製、前 10 便宜或最值錢的詞");
     } else if (toolText.includes("加入提醒") || toolText.includes("提醒清單")) {
       report.errors.push("主畫面出現了加入提醒或提醒清單");
     } else {
@@ -701,6 +723,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.watchOk &&
     report.junkRuleOk &&
     report.outlierRuleOk &&
+    report.cheapListOk &&
     report.toastOk &&
     (report.copySkipped || report.copyPathOk) &&
     report.errors.length === 0;

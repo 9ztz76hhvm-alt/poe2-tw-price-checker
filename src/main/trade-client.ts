@@ -7,6 +7,7 @@ import { defaultSearchFilters, isGem } from "../shared/filters";
 import { parseItemText } from "../shared/parser";
 import { buildTradeQuery, currencyIdForItem, tradeSearchUrl } from "../shared/query";
 import { buildSellSummary, shouldOfferRelax } from "../shared/sell";
+import { buildCheapList } from "../shared/cheap-list";
 import { applyConversion, groupAndSortListings } from "../shared/sort";
 import { listingsFromFetch, quotesFromExchange } from "../shared/prices";
 import { RateLimiter } from "../shared/rate-limit";
@@ -188,6 +189,7 @@ export class TradeClient {
       currencyPanel,
       usedStatCount: built.usedStats.length,
       sell,
+      cheapList: buildCheapList(arranged.listings, currencyPanel, sell.ignoredOutliers),
     };
   }
 

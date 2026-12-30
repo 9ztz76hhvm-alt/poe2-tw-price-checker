@@ -1,6 +1,7 @@
 const titleEl = document.getElementById("title");
 const subtitleEl = document.getElementById("subtitle");
 const headlineEl = document.getElementById("headline");
+const cheapHost = document.getElementById("cheap-host");
 const filtersEl = document.getElementById("filters");
 const resultsEl = document.getElementById("results");
 const advancedHost = document.getElementById("advanced-host");
@@ -29,6 +30,7 @@ let searchSeq = 0;
 let advancedOpen = false;
 let expandedRows = new Set();
 let filterSignature = "";
+let groupsOpen = false;
 
 openTradeBtn.addEventListener("click", () => {
   if (currentTradeUrl) window.poe2.openTrade(currentTradeUrl);
@@ -84,6 +86,10 @@ window.poe2.onOverlayState((payload) => {
     currentTradeUrl = "";
     renderModeToggle(currentFilters);
     headlineEl.innerHTML = `<p class="status-line muted">${escapeHtml(payload.message || "查詢中…")}</p>`;
+    if (cheapHost) {
+      cheapHost.hidden = true;
+      cheapHost.innerHTML = "";
+    }
     resultsEl.innerHTML = `<div class="skeleton">正在查台服市集，左邊條件欄會留在原位。</div>`;
     return;
   }
@@ -94,6 +100,10 @@ window.poe2.onOverlayState((payload) => {
     toolsEl.hidden = true;
     currentTradeUrl = "";
     headlineEl.innerHTML = `<p class="error">${escapeHtml(payload.message || "未知錯誤")}</p>`;
+    if (cheapHost) {
+      cheapHost.hidden = true;
+      cheapHost.innerHTML = "";
+    }
     resultsEl.innerHTML = `<div class="skeleton">這次沒有掛單可顯示。</div>`;
     return;
   }
@@ -121,6 +131,7 @@ function renderResult(result, searching) {
   subtitleEl.textContent = `台服 · ${result.league || "市集"} · ${result.relaxed ? "已放寬條件" : baseCraft ? "只查同底材、同詞綴的魔法裝" : "只比對詞綴相同的掛單"}`;
   renderModeToggle(result.filters, item);
   renderHeadline(result, searching);
+  renderCheapList(result);
   renderFiltersIfNeeded(item, currentFilters);
   renderListingsOnly();
   renderAdvanced(item, currentFilters, currentSort, result);
@@ -297,24 +308,56 @@ function renderModeToggle(filters, item) {
   });
 }
 
+function renderCheapList(result) {
+  if (!cheapHost) return;
+  const list = result && result.cheapList;
+  const rows = list && Array.isArray(list.rows) ? list.rows : [];
+  if (!rows.length) {
+    cheapHost.hidden = true;
+    cheapHost.innerHTML = "";
+    return;
+  }
+  cheapHost.hidden = false;
+  const parts = [`<div class="cheap-head"><h2>前 10 便宜</h2><p class="cheap-rate">${escapeHtml(list.rateText || "")}</p></div>`];
+  parts.push('<ol class="cheap-list">');
+  rows.forEach((row) => {
+    const skip = row.skippedOutlier ? `<span class="cheap-skip">疑似誤標</span>` : "";
+    const equiv = row.equivalentText ? `<span class="cheap-equiv">${escapeHtml(row.equivalentText)}</span>` : "";
+    const ilvl = row.itemLevel ? `<span class="cheap-ilvl">物品等級 ${escapeHtml(String(row.itemLevel))}</span>` : "";
+    parts.push(`<li class="cheap-row${row.skippedOutlier ? " skipped" : ""}">
+      <span class="cheap-rank">${escapeHtml(String(row.rank))}</span>
+      <span class="cheap-main"><span class="cheap-price">${escapeHtml(row.priceText || "")}</span>${skip}<span class="cheap-meta">${equiv}${ilvl}</span></span>
+    </li>`);
+  });
+  parts.push("</ol>");
+  cheapHost.innerHTML = parts.join("");
+}
+
 function renderListingsOnly() {
   if (!currentResult) return;
   const scroll = resultsEl.scrollTop;
   resultsEl.innerHTML = renderListings(currentResult, currentSort);
   bindListingEvents();
   bindSortEvents();
+  bindGroupToggle();
   resultsEl.scrollTop = scroll;
 }
 
 function renderListings(result, sort) {
   const details = currentSettings.showListingDetails;
-  if (sort.view === "unified") {
-    return `<section class="section"><h2>換算後總價</h2>${listingRows(result.listings || [], details)}</section>`;
-  }
-  if (!result.groups || !result.groups.length) {
+  const hasListings = Boolean((result.listings && result.listings.length) || (result.groups && result.groups.length));
+  if (!hasListings) {
     return `<div class="skeleton">目前沒有符合的標價掛單。總筆數 ${result.total || 0}。</div>`;
   }
-  return result.groups
+  const toggle = `<button type="button" class="groups-toggle" id="groups-toggle">${groupsOpen ? "收合依通貨分組" : "依通貨分組"}</button>`;
+  if (!groupsOpen) return toggle;
+  if (sort.view === "unified") {
+    return `${toggle}<section class="section"><h2>換算後總價</h2>${listingRows(result.listings || [], details)}</section>`;
+  }
+  if (!result.groups || !result.groups.length) {
+    return `${toggle}<div class="skeleton">目前沒有符合的標價掛單。總筆數 ${result.total || 0}。</div>`;
+  }
+  return toggle + result.groups
     .map((group) => {
       const summary = [`最低 ${formatAmount(group.min)}`];
       if (group.secondMin != null) summary.push(`第二低 ${formatAmount(group.secondMin)}`);
@@ -465,6 +508,15 @@ function bindAdvancedEvents() {
   if (!advanced) return;
   advanced.addEventListener("toggle", () => {
     advancedOpen = advanced.open;
+  });
+}
+
+function bindGroupToggle() {
+  const toggle = document.getElementById("groups-toggle");
+  if (!toggle) return;
+  toggle.addEventListener("click", () => {
+    groupsOpen = !groupsOpen;
+    renderListingsOnly();
   });
 }
 

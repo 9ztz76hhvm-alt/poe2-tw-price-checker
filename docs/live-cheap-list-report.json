@@ -1,0 +1,268 @@
+{
+  "mismatchCount": 0,
+  "report": [
+    {
+      "name": "rare-ring",
+      "item": "龍災 螺旋",
+      "searchMode": "normal",
+      "total": 5,
+      "officialTotal": 5,
+      "currencies": [
+        "chaos",
+        "divine"
+      ],
+      "multiCurrency": true,
+      "rateText": "1 神聖石 = 820 崇高石 · 2026/12/30 上午7:48:35",
+      "app": [
+        {
+          "rank": 1,
+          "price": "1 混沌石",
+          "equivalent": "≈ 50 崇高石",
+          "itemLevel": 82,
+          "skipped": true,
+          "convertedExalted": 50
+        },
+        {
+          "rank": 2,
+          "price": "5 神聖石",
+          "equivalent": "≈ 5 神聖石",
+          "itemLevel": 81,
+          "skipped": false,
+          "convertedExalted": 4100
+        },
+        {
+          "rank": 3,
+          "price": "65 神聖石",
+          "equivalent": "≈ 65 神聖石",
+          "itemLevel": 83,
+          "skipped": false,
+          "convertedExalted": 53300
+        },
+        {
+          "rank": 4,
+          "price": "87 神聖石",
+          "equivalent": "≈ 87 神聖石",
+          "itemLevel": 81,
+          "skipped": false,
+          "convertedExalted": 71340
+        },
+        {
+          "rank": 5,
+          "price": "120 神聖石",
+          "equivalent": "≈ 120 神聖石",
+          "itemLevel": 82,
+          "skipped": false,
+          "convertedExalted": 98400
+        }
+      ],
+      "official": [
+        {
+          "rank": 1,
+          "price": "1 混沌石",
+          "equivalent": "≈ 50 崇高石",
+          "convertedExalted": 50
+        },
+        {
+          "rank": 2,
+          "price": "5 神聖石",
+          "equivalent": "≈ 5 神聖石",
+          "convertedExalted": 4100
+        },
+        {
+          "rank": 3,
+          "price": "65 神聖石",
+          "equivalent": "≈ 65 神聖石",
+          "convertedExalted": 53300
+        },
+        {
+          "rank": 4,
+          "price": "87 神聖石",
+          "equivalent": "≈ 87 神聖石",
+          "convertedExalted": 71340
+        },
+        {
+          "rank": 5,
+          "price": "120 神聖石",
+          "equivalent": "≈ 120 神聖石",
+          "convertedExalted": 98400
+        }
+      ],
+      "officialSearchOrder": [
+        "1 chaos",
+        "5 divine",
+        "65 divine",
+        "87 divine",
+        "120 divine"
+      ],
+      "mismatches": []
+    },
+    {
+      "name": "live-rare-ring",
+      "item": "巨獸 之旋",
+      "searchMode": "normal",
+      "total": 1,
+      "officialTotal": 1,
+      "currencies": [
+        "chance"
+      ],
+      "multiCurrency": false,
+      "rateText": "1 神聖石 = 820 崇高石 · 2026/12/30 上午7:49:37",
+      "app": [
+        {
+          "rank": 1,
+          "price": "1 機會石",
+          "equivalent": "≈ 82 崇高石",
+          "itemLevel": 81,
+          "skipped": false,
+          "convertedExalted": 82
+        }
+      ],
+      "official": [
+        {
+          "rank": 1,
+          "price": "1 機會石",
+          "equivalent": "≈ 82 崇高石",
+          "convertedExalted": 82
+        }
+      ],
+      "officialSearchOrder": [
+        "1 chance"
+      ],
+      "mismatches": []
+    },
+    {
+      "name": "live-rare-amulet",
+      "item": "精魂 聖符",
+      "searchMode": "normal",
+      "total": 1,
+      "officialTotal": 1,
+      "currencies": [
+        "chance"
+      ],
+      "multiCurrency": false,
+      "rateText": "1 神聖石 = 820 崇高石 · 2026/12/30 上午7:49:37",
+      "app": [
+        {
+          "rank": 1,
+          "price": "1 機會石",
+          "equivalent": "≈ 82 崇高石",
+          "itemLevel": 75,
+          "skipped": false,
+          "convertedExalted": 82
+        }
+      ],
+      "official": [
+        {
+          "rank": 1,
+          "price": "1 機會石",
+          "equivalent": "≈ 82 崇高石",
+          "convertedExalted": 82
+        }
+      ],
+      "officialSearchOrder": [
+        "1 chance"
+      ],
+      "mismatches": []
+    },
+    {
+      "name": "live-magic-spear",
+      "item": "宏偉長矛 幻影之",
+      "searchMode": "base",
+      "total": 1,
+      "officialTotal": 1,
+      "currencies": [
+        "chance"
+      ],
+      "multiCurrency": false,
+      "rateText": "1 神聖石 = 820 崇高石 · 2026/12/30 上午7:49:37",
+      "app": [
+        {
+          "rank": 1,
+          "price": "1 機會石",
+          "equivalent": "≈ 82 崇高石",
+          "itemLevel": 81,
+          "skipped": false,
+          "convertedExalted": 82
+        }
+      ],
+      "official": [
+        {
+          "rank": 1,
+          "price": "1 機會石",
+          "equivalent": "≈ 82 崇高石",
+          "convertedExalted": 82
+        }
+      ],
+      "officialSearchOrder": [
+        "1 chance"
+      ],
+      "mismatches": []
+    },
+    {
+      "name": "live-magic-ring",
+      "item": "金光戒指 幻影之",
+      "searchMode": "base",
+      "total": 3,
+      "officialTotal": 3,
+      "currencies": [
+        "chance",
+        "chaos",
+        "divine"
+      ],
+      "multiCurrency": true,
+      "rateText": "1 神聖石 = 820 崇高石 · 2026/12/30 上午7:49:37",
+      "app": [
+        {
+          "rank": 1,
+          "price": "1 機會石",
+          "equivalent": "≈ 82 崇高石",
+          "itemLevel": 80,
+          "skipped": true,
+          "convertedExalted": 82
+        },
+        {
+          "rank": 2,
+          "price": "15 混沌石",
+          "equivalent": "≈ 750 崇高石",
+          "itemLevel": 83,
+          "skipped": false,
+          "convertedExalted": 750
+        },
+        {
+          "rank": 3,
+          "price": "1 神聖石",
+          "equivalent": "≈ 1 神聖石",
+          "itemLevel": 81,
+          "skipped": false,
+          "convertedExalted": 820
+        }
+      ],
+      "official": [
+        {
+          "rank": 1,
+          "price": "1 機會石",
+          "equivalent": "≈ 82 崇高石",
+          "convertedExalted": 82
+        },
+        {
+          "rank": 2,
+          "price": "15 混沌石",
+          "equivalent": "≈ 750 崇高石",
+          "convertedExalted": 750
+        },
+        {
+          "rank": 3,
+          "price": "1 神聖石",
+          "equivalent": "≈ 1 神聖石",
+          "convertedExalted": 820
+        }
+      ],
+      "officialSearchOrder": [
+        "1 chance",
+        "15 chaos",
+        "1 divine"
+      ],
+      "mismatches": []
+    }
+  ]
+}
