@@ -22,6 +22,7 @@ import { looksLikeItemText, parseItemText } from "../shared/parser";
 import { prettyHotkey, tradeOpenTarget, tradeSearchHomeUrl, validateHotkeyPair } from "../shared/hotkeys";
 import { friendlyMascotError, mascotWindowSize } from "../shared/mascot";
 import { escapeHtml, sellSpeechHtml } from "../shared/price-display";
+import { rateLimitWaitMessage } from "../shared/rate-limit";
 import { relaxChangeList } from "../shared/sell";
 import { groupAndSortListings, normalizeSort } from "../shared/sort";
 import type { AppSettings, PriceCheckResult, SearchFilters, SearchMode, SortPreference } from "../shared/types";
@@ -56,6 +57,7 @@ let features: MarketFeatures;
 let settings: AppSettings;
 let trade: TradeClient;
 let checking = false;
+let researching = false;
 let registeredHotkey = "";
 let registeredTradeHotkey = "";
 let lastHotkeyError = "";
@@ -423,7 +425,10 @@ function presentCheck(payload: { status: string; message?: string; result?: Pric
 function mascotFromCheck(payload: { status: string; message?: string; result?: PriceCheckResult }): Record<string, unknown> {
   const update = currentUpdateState();
   if (payload.status === "loading") {
-    return { mood: "thinking", text: "等我一下，我去市集找一模一樣的掛單…", html: "等我一下，我去市集找一模一樣的掛單…" };
+    const text = payload.message && /流量限制|秒後自動重查/.test(payload.message)
+      ? payload.message
+      : "等我一下，我去市集找一模一樣的掛單…";
+    return { mood: "thinking", text, html: escapeHtml(text) };
   }
   if (payload.status === "error") {
     const text = friendlyMascotError(payload.message || "");
@@ -613,14 +618,20 @@ async function setSearchMode(mode: SearchMode): Promise<PriceCheckResult | null>
 
 async function researchWithFilters(filters: SearchFilters, relaxed = lastRelaxed, relaxChanges = lastRelaxChanges) {
   if (!lastItemText) throw new Error("還沒有可重查的物品。");
-  const result = await trade.checkClipboardText(lastItemText, filters, { relaxed, relaxChanges });
-  rememberSearchMode(result);
-  lastPriceResult = result;
-  lastRelaxed = relaxed;
-  lastRelaxChanges = relaxChanges;
-  presentCheck({ status: "result", result });
-  if (overlay?.isVisible()) sendOverlay({ status: "result", result }, { reposition: false });
-  return result;
+  researching = true;
+  presentCheck({ status: "loading", message: "正在讀取物品並查詢台服市集…" });
+  try {
+    const result = await trade.checkClipboardText(lastItemText, filters, { relaxed, relaxChanges });
+    rememberSearchMode(result);
+    lastPriceResult = result;
+    lastRelaxed = relaxed;
+    lastRelaxChanges = relaxChanges;
+    presentCheck({ status: "result", result });
+    if (overlay?.isVisible()) sendOverlay({ status: "result", result }, { reposition: false });
+    return result;
+  } finally {
+    researching = false;
+  }
 }
 
 function openLogFile(): void {
@@ -1225,6 +1236,22 @@ if (!gotLock) {
     app.setAppUserModelId("tw.poe2.pricecheck");
     settings = loadSettings();
     trade = new TradeClient(join(app.getPath("userData"), "trade-cache"), () => settings);
+    if (smokeMode) trade.enableSmokeReuse();
+    trade.setWaitListener((remainingMs) => {
+      const message = rateLimitWaitMessage(remainingMs);
+      logLine("交易站流量限制，等待後重試", { remainingMs });
+      if (checking || researching) {
+        presentCheck({ status: "loading", message });
+        return;
+      }
+      if (overlay?.isVisible()) {
+        void overlay.webContents.executeJavaScript(
+          `(() => { const el = document.getElementById("tool-status"); if (el) el.textContent = ${JSON.stringify(message)}; return Boolean(el); })()`,
+        );
+      } else if (mascot?.isVisible()) {
+        sendMascot({ mood: "thinking", text: message, html: escapeHtml(message) });
+      }
+    });
     features = new MarketFeatures({
       userData: () => app.getPath("userData"),
       trade: () => trade,

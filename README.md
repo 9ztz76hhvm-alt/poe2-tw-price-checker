@@ -240,7 +240,7 @@ npm run dist:win
 - 取回掛單：`GET /api/trade2/fetch/<id>?query=<查詢編號>&realm=poe2`
 - 通貨交換：`POST /api/trade2/exchange/poe2/<聯盟>`
 
-聯盟名稱是繁中，例如 `瓦爾克拉斯征服者`。請求會遵守回應裡的 `X-Rate-Limit-*` 標頭；遇到 429 會等待後重試。
+聯盟名稱是繁中，例如 `瓦爾克拉斯征服者`。請求會遵守回應裡的 `X-Rate-Limit-*` 與 `Retry-After` 標頭；遇到流量限制會顯示倒數並自動重查，不會在冷卻期間多送請求。
 
 ## 解析範圍
 

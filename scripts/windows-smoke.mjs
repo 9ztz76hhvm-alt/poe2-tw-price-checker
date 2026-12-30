@@ -5,7 +5,10 @@ import { join } from "node:path";
 
 const root = process.cwd();
 const unpackedDir = join(root, "release", "win-unpacked");
-const timeoutMs = Number(process.env.SMOKE_TIMEOUT_MS || 540000);
+const timeoutMs = Number(process.env.SMOKE_TIMEOUT_MS || 900000);
+const TRADE_HOST = "https://pathofexile.tw";
+const USER_AGENT = "Poe2TwPriceCheck/1.2.0 (+https://pathofexile.tw/trade2; unofficial price checker)";
+const LEAGUE = "瓦爾克拉斯征服者";
 
 function findAppExe(dir) {
   const names = readdirSync(dir).filter((name) => name.toLowerCase().endsWith(".exe"));
@@ -66,6 +69,109 @@ function run(command, args, options = {}) {
   });
 }
 
+function parseRules(header) {
+  if (!header) return [];
+  return header
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const [maxHits, periodSec, timeoutSec] = part.split(":").map(Number);
+      return { maxHits, periodSec, timeoutSec };
+    })
+    .filter((rule) => rule.maxHits > 0 && rule.periodSec > 0);
+}
+
+function parseStates(header) {
+  if (!header) return [];
+  return header
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const [hits, periodSec, activeTimeoutSec] = part.split(":").map(Number);
+      return { hits, periodSec, activeTimeoutSec };
+    });
+}
+
+function waitMsFromHeaders(headers) {
+  const retry = Number(headers.get("retry-after") || "0");
+  const rules = [...parseRules(headers.get("x-rate-limit-ip")), ...parseRules(headers.get("x-rate-limit-account"))];
+  const states = [...parseStates(headers.get("x-rate-limit-ip-state")), ...parseStates(headers.get("x-rate-limit-account-state"))];
+  let waitSec = Number.isFinite(retry) && retry > 0 ? retry : 0;
+  for (const state of states) waitSec = Math.max(waitSec, state.activeTimeoutSec || 0);
+  for (const rule of rules) {
+    const state = states.find((entry) => entry.periodSec === rule.periodSec);
+    if (!state) continue;
+    if (state.hits >= rule.maxHits) {
+      waitSec = Math.max(waitSec, state.activeTimeoutSec || rule.timeoutSec || rule.periodSec);
+    } else if (state.hits >= Math.max(1, rule.maxHits - 1)) {
+      waitSec = Math.max(waitSec, Math.min(rule.periodSec, 15));
+    }
+  }
+  return Math.max(0, Math.ceil(waitSec * 1000));
+}
+
+async function probeTrade(path, init = {}) {
+  const response = await fetch(`${TRADE_HOST}${path}`, {
+    ...init,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "User-Agent": USER_AGENT,
+      Origin: TRADE_HOST,
+      Referer: `${TRADE_HOST}/trade2`,
+      "X-Requested-With": "XMLHttpRequest",
+      ...(init.headers || {}),
+    },
+    signal: AbortSignal.timeout(25000),
+  });
+  return response;
+}
+
+async function waitForTradeWindow(label) {
+  const started = Date.now();
+  const deadline = started + 20 * 60 * 1000;
+  console.log(`wait for trade rate-limit window before ${label}`);
+  while (Date.now() < deadline) {
+    const probes = [
+      await probeTrade("/api/trade2/data/leagues?realm=poe2"),
+      await probeTrade(`/api/trade2/search/poe2/${encodeURIComponent(LEAGUE)}`, {
+        method: "POST",
+        body: JSON.stringify({
+          query: { status: { option: "securable" }, stats: [{ type: "and", filters: [] }] },
+          sort: { price: "asc" },
+        }),
+      }),
+      await probeTrade(`/api/trade2/exchange/poe2/${encodeURIComponent(LEAGUE)}`, {
+        method: "POST",
+        body: JSON.stringify({
+          query: { status: { option: "any" }, have: ["exalted"], want: ["divine"] },
+          sort: { have: "asc" },
+          engine: "new",
+        }),
+      }),
+    ];
+    let waitMs = 0;
+    for (const response of probes) {
+      const headerWait = waitMsFromHeaders(response.headers);
+      if (response.status === 429) waitMs = Math.max(waitMs, headerWait || 60000);
+      else waitMs = Math.max(waitMs, headerWait);
+      console.log(
+        `${label} probe ${response.status} waitMs=${headerWait} ip=${response.headers.get("x-rate-limit-ip-state") || ""}`,
+      );
+    }
+    if (waitMs <= 0 && probes.every((response) => response.ok)) {
+      console.log(`trade rate-limit window is clear for ${label}`);
+      return;
+    }
+    const sleepMs = Math.max(waitMs, 5000);
+    console.log(`waiting ${sleepMs}ms for trade rate-limit window (${label})`);
+    await new Promise((resolve) => setTimeout(resolve, sleepMs));
+  }
+  throw new Error(`等待台服流量限制結束逾時：${label}`);
+}
+
 async function smokeLaunch(exePath, label) {
   const work = mkdtempSync(join(tmpdir(), "poe2-smoke-"));
   const outFile = join(work, "smoke-result.json");
@@ -124,6 +230,7 @@ async function main() {
   const exePath = findAppExe(unpackedDir);
   assertAdminManifest(exePath);
   assertKoffiPresent(unpackedDir);
+  await waitForTradeWindow("unpacked");
   await smokeLaunch(exePath, "unpacked");
 
   const portable = readdirSync(join(root, "release")).find((name) => name.endsWith("-portable.exe"));
@@ -133,6 +240,7 @@ async function main() {
     if (!portableBytes.includes('requestedExecutionLevel level="requireAdministrator"')) {
       throw new Error(`${portable} 的資訊清單不是 requireAdministrator`);
     }
+    await waitForTradeWindow("portable");
     await smokeLaunch(portablePath, "portable");
   }
 }

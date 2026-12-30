@@ -10,6 +10,8 @@ export interface RateState {
   activeTimeoutSec: number;
 }
 
+export const DEFAULT_RATE_WAIT_MS = 60 * 60 * 1000;
+
 export function parseRateLimitHeader(header: string | null | undefined): RateRule[] {
   if (!header) return [];
   return header
@@ -35,20 +37,68 @@ export function parseRateStateHeader(header: string | null | undefined): RateSta
     });
 }
 
+export function parseRetryAfterSeconds(header: string | null | undefined, now = Date.now()): number {
+  if (!header) return 0;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds > 0) return seconds;
+  const stamp = Date.parse(header);
+  if (!Number.isFinite(stamp)) return 0;
+  return Math.max(0, (stamp - now) / 1000);
+}
+
+export function rateLimitWaitMessage(remainingMs: number): string {
+  const seconds = Math.max(1, Math.ceil(remainingMs / 1000));
+  return `市集流量限制中，${seconds} 秒後自動重查…`;
+}
+
+export function waitMsFromRateHeaders(headers: Headers, now = Date.now()): number {
+  const retry = parseRetryAfterSeconds(headers.get("retry-after"), now);
+  const states = [
+    ...parseRateStateHeader(headers.get("x-rate-limit-ip-state")),
+    ...parseRateStateHeader(headers.get("x-rate-limit-account-state")),
+  ];
+  const rules = [
+    ...parseRateLimitHeader(headers.get("x-rate-limit-ip")),
+    ...parseRateLimitHeader(headers.get("x-rate-limit-account")),
+  ];
+  let waitSec = retry;
+  for (const state of states) {
+    waitSec = Math.max(waitSec, state.activeTimeoutSec || 0);
+  }
+  for (const rule of rules) {
+    const state = states.find((entry) => entry.periodSec === rule.periodSec);
+    if (state && state.hits >= rule.maxHits) {
+      waitSec = Math.max(waitSec, state.activeTimeoutSec || rule.timeoutSec || rule.periodSec);
+    }
+  }
+  return Math.max(0, Math.ceil(waitSec * 1000));
+}
+
 export class RateLimiter {
   private rules: RateRule[] = [];
   private timestamps: number[] = [];
   private blockedUntil = 0;
 
   updateFromHeaders(headers: Headers): void {
-    const rules = parseRateLimitHeader(headers.get("x-rate-limit-ip") || headers.get("x-rate-limit-account"));
+    const rules = [
+      ...parseRateLimitHeader(headers.get("x-rate-limit-ip")),
+      ...parseRateLimitHeader(headers.get("x-rate-limit-account")),
+    ];
     if (rules.length) this.rules = rules;
-    const states = parseRateStateHeader(
-      headers.get("x-rate-limit-ip-state") || headers.get("x-rate-limit-account-state"),
-    );
+    const states = [
+      ...parseRateStateHeader(headers.get("x-rate-limit-ip-state")),
+      ...parseRateStateHeader(headers.get("x-rate-limit-account-state")),
+    ];
     const retry = states.reduce((max, state) => Math.max(max, state.activeTimeoutSec || 0), 0);
     if (retry > 0) {
       this.blockedUntil = Math.max(this.blockedUntil, Date.now() + retry * 1000);
+    }
+    for (const rule of this.rules) {
+      const state = states.find((entry) => entry.periodSec === rule.periodSec);
+      if (state && state.hits >= rule.maxHits) {
+        const timeoutSec = state.activeTimeoutSec || rule.timeoutSec || rule.periodSec;
+        this.blockedUntil = Math.max(this.blockedUntil, Date.now() + timeoutSec * 1000);
+      }
     }
   }
 
@@ -56,12 +106,16 @@ export class RateLimiter {
     this.blockedUntil = Math.max(this.blockedUntil, Date.now() + Math.max(seconds, 1) * 1000);
   }
 
-  async waitTurn(maxWaitMs = 120000): Promise<void> {
+  remainingMs(now = Date.now()): number {
+    const blockedWait = now < this.blockedUntil ? this.blockedUntil - now : 0;
+    return Math.max(blockedWait, this.msUntilAllowed(now));
+  }
+
+  async waitTurn(maxWaitMs = DEFAULT_RATE_WAIT_MS, onWait?: (remainingMs: number) => void): Promise<void> {
     const started = Date.now();
     for (;;) {
       const now = Date.now();
-      const blockedWait = now < this.blockedUntil ? this.blockedUntil - now : 0;
-      const waitMs = blockedWait > 0 ? blockedWait : this.msUntilAllowed(now);
+      const waitMs = this.remainingMs(now);
       if (waitMs <= 0) {
         this.timestamps.push(Date.now());
         this.prune(Date.now());
@@ -70,7 +124,8 @@ export class RateLimiter {
       if (now - started + waitMs > maxWaitMs) {
         throw new Error("交易站流量限制中，請稍後再查。");
       }
-      await sleep(waitMs);
+      onWait?.(waitMs);
+      await sleep(Math.min(waitMs, 1000));
     }
   }
 

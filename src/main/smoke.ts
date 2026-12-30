@@ -431,7 +431,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       `);
       await delay(900);
       const started = Date.now();
-      while (Date.now() - started < 20000) {
+      while (Date.now() - started < 180000) {
         const latest = ctx.getLastResult();
         if (latest && latest.usedStatCount < before) break;
         await delay(200);
@@ -532,7 +532,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     try {
       const panel = await Promise.race([
         ctx.getCurrencyPanel(),
-        delay(90000).then(() => {
+        delay(300000).then(() => {
           throw new Error("通貨比值讀取逾時");
         }),
       ]);
@@ -566,7 +566,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       try {
         const valuable = await Promise.race([
           ctx.runValuable(),
-          delay(180000).then(() => {
+          delay(600000).then(() => {
             throw new Error("最值錢的詞查詢逾時");
           }),
         ]);

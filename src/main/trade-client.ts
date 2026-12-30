@@ -10,7 +10,7 @@ import { buildSellSummary, shouldOfferRelax } from "../shared/sell";
 import { buildCheapList } from "../shared/cheap-list";
 import { applyConversion, groupAndSortListings } from "../shared/sort";
 import { listingsFromFetch, quotesFromExchange } from "../shared/prices";
-import { RateLimiter } from "../shared/rate-limit";
+import { DEFAULT_RATE_WAIT_MS, parseRetryAfterSeconds, RateLimiter } from "../shared/rate-limit";
 import type {
   AppSettings,
   Catalog,
@@ -41,11 +41,24 @@ export class TradeClient {
   private readonly fetchLimit = new RateLimiter();
   private readonly exchangeLimit = new RateLimiter();
   private readonly dataLimit = new RateLimiter();
+  private waitListener: ((remainingMs: number) => void) | null = null;
+  private smokeReuse = false;
+  private readonly searchCache = new Map<string, { id: string; total: number; result: string[] }>();
+  private readonly fetchCache = new Map<string, PriceListing[]>();
+  private readonly exchangeCache = new Map<string, ExchangeQuote[]>();
 
   constructor(
     private readonly cacheDir: string,
     private getSettings: () => AppSettings,
   ) {}
+
+  setWaitListener(listener: ((remainingMs: number) => void) | null): void {
+    this.waitListener = listener;
+  }
+
+  enableSmokeReuse(): void {
+    this.smokeReuse = true;
+  }
 
   getCatalog(): Catalog {
     if (!this.catalog) throw new Error("交易資料尚未載入");
@@ -351,26 +364,43 @@ export class TradeClient {
       sort: { have: "asc" },
       engine: "new",
     };
+    const cacheKey = `${league}:${JSON.stringify(body)}`;
+    if (this.smokeReuse && this.exchangeCache.has(cacheKey)) {
+      return this.exchangeCache.get(cacheKey) || [];
+    }
     const json = await this.postJson(
       `/api/trade2/exchange/poe2/${encodeURIComponent(league)}`,
       body,
       this.exchangeLimit,
     );
-    return quotesFromExchange(json.result, catalog, wantId).filter((quote) => quote.have !== wantId);
+    const quotes = quotesFromExchange(json.result, catalog, wantId).filter((quote) => quote.have !== wantId);
+    if (this.smokeReuse) this.exchangeCache.set(cacheKey, quotes);
+    return quotes;
   }
 
   private async search(league: string, body: Record<string, unknown>) {
-    return this.postJson(
+    const cacheKey = `${league}:${JSON.stringify(body)}`;
+    if (this.smokeReuse && this.searchCache.has(cacheKey)) {
+      return this.searchCache.get(cacheKey) as { id: string; total: number; result: string[] };
+    }
+    const json = (await this.postJson(
       `/api/trade2/search/poe2/${encodeURIComponent(league)}`,
       body,
       this.searchLimit,
-    ) as Promise<{ id: string; total: number; result: string[] }>;
+    )) as { id: string; total: number; result: string[] };
+    if (this.smokeReuse) this.searchCache.set(cacheKey, json);
+    return json;
   }
 
   private async fetchListings(queryId: string, ids: string[], catalog: Catalog) {
     const path = `/api/trade2/fetch/${ids.join(",")}?query=${encodeURIComponent(queryId)}&realm=poe2`;
+    if (this.smokeReuse && this.fetchCache.has(path)) {
+      return this.fetchCache.get(path) || [];
+    }
     const json = await this.getJson(path, this.fetchLimit);
-    return listingsFromFetch(json.result || [], catalog);
+    const listings = listingsFromFetch(json.result || [], catalog);
+    if (this.smokeReuse) this.fetchCache.set(path, listings);
+    return listings;
   }
 
   private async getJson(path: string, limiter: RateLimiter = this.dataLimit): Promise<any> {
@@ -391,8 +421,9 @@ export class TradeClient {
 
   private async request(path: string, init: RequestInit, limiter: RateLimiter): Promise<any> {
     const settings = this.getSettings();
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      await limiter.waitTurn();
+    const started = Date.now();
+    for (;;) {
+      await limiter.waitTurn(DEFAULT_RATE_WAIT_MS, (remainingMs) => this.waitListener?.(remainingMs));
       const headers = new Headers(init.headers);
       headers.set("Accept", "application/json");
       headers.set("User-Agent", USER_AGENT);
@@ -405,8 +436,12 @@ export class TradeClient {
       const response = await fetch(`${TRADE_HOST}${path}`, { ...init, headers, signal: AbortSignal.timeout(25000) });
       limiter.updateFromHeaders(response.headers);
       if (response.status === 429) {
-        const retry = Number(response.headers.get("retry-after") || "5");
-        limiter.noteRetryAfter(Number.isFinite(retry) ? retry : 5);
+        const retry = parseRetryAfterSeconds(response.headers.get("retry-after"));
+        limiter.noteRetryAfter(retry > 0 ? retry : 5);
+        this.waitListener?.(limiter.remainingMs());
+        if (Date.now() - started > DEFAULT_RATE_WAIT_MS) {
+          throw new Error("交易站流量限制中，請稍後再查。");
+        }
         continue;
       }
       const text = await response.text();
@@ -425,7 +460,6 @@ export class TradeClient {
       }
       return json;
     }
-    throw new Error("交易站流量限制中，請稍後再查。");
   }
 }
 
