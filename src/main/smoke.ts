@@ -294,8 +294,20 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     }
 
     try {
-      const panel = await ctx.getCurrencyPanel();
-      report.currencyPanelOk = Boolean(panel?.source === "trade2-exchange" && Array.isArray(panel.rates) && panel.rates.length > 0);
+      const panel = await Promise.race([
+        ctx.getCurrencyPanel(),
+        delay(90000).then(() => {
+          throw new Error("通貨比值讀取逾時");
+        }),
+      ]);
+      report.currencyPanelOk = Boolean(
+        panel?.source === "trade2-exchange" &&
+          Array.isArray(panel.rates) &&
+          panel.rates.some((rate) => {
+            const row = rate as { id?: string; missing?: boolean };
+            return (row.id === "divine" || row.id === "chaos") && !row.missing;
+          }),
+      );
       if (!report.currencyPanelOk) report.errors.push("通貨比值面板沒有讀到台服交易所資料");
     } catch (error) {
       report.errors.push(error instanceof Error ? error.message : String(error));

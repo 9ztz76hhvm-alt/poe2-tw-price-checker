@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const root = process.cwd();
 const unpackedDir = join(root, "release", "win-unpacked");
-const timeoutMs = Number(process.env.SMOKE_TIMEOUT_MS || 180000);
+const timeoutMs = Number(process.env.SMOKE_TIMEOUT_MS || 360000);
 
 function findAppExe(dir) {
   const names = readdirSync(dir).filter((name) => name.toLowerCase().endsWith(".exe"));

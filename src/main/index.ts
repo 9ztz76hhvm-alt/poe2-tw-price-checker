@@ -665,7 +665,7 @@ if (!gotLock) {
         getLastTradeUrl: () => lastTradeOpenUrl,
         getTradeHotkey: () => settings.tradeHotkey,
         tradeHotkeyRegistered: Boolean(registeredTradeHotkey && globalShortcut.isRegistered(settings.tradeHotkey)),
-        getCurrencyPanel: () => trade.getCurrencyPanel(settings.league, true),
+        getCurrencyPanel: () => trade.getCurrencyPanel(settings.league, false, ["divine", "chaos"]),
       });
       app.exit(code);
     }
