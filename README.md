@@ -76,15 +76,15 @@
 
    ![依通貨分組的掛單](docs/screenshots/11-grouped-currency-sort.png)
 
-7. 傳奇、通貨、寶石、換界石都可以用同一套步驟查。
+7. 傳奇、通貨、寶石、換界石都可以用同一套步驟查。下面四張是改成「進階」收合之前的浮窗，條件區還全部展開。現在的預設畫面以第 4 張為準。
 
-   ![傳奇查價](docs/screenshots/05-unique.png)
+   ![傳奇查價，舊版展開條件](docs/screenshots/05-unique.png)
 
-   ![通貨與交易所報價](docs/screenshots/06-currency-exchange.png)
+   ![通貨與交易所報價，舊版展開條件](docs/screenshots/06-currency-exchange.png)
 
-   ![寶石查價](docs/screenshots/07-gem.png)
+   ![寶石查價，舊版展開條件](docs/screenshots/07-gem.png)
 
-   ![換界石查價](docs/screenshots/08-waystone.png)
+   ![換界石查價，舊版展開條件](docs/screenshots/08-waystone.png)
 
 8. 需要對照主要通貨時，按浮窗上的「比值」，或在系統匣選「通貨比值」。
 
@@ -118,7 +118,9 @@
 
 ### Windows Defender 若跳出警告
 
-這是未簽章程式常見的誤判，尤其是免安裝版。可以這樣排除：
+程式尚未簽章。2026-12-30 在一台 Windows 測試機上，Microsoft Defender 定義檔日期 2026-12-28，即時保護保持開啟。對安裝檔、免安裝檔、主程式、`koffi.node` 與安裝目錄執行 `MpCmdRun -Scan -ScanType 3 -File`，結束代碼都是 0，並回報 found no threats。啟動安裝版、以及煙霧測試裡的模擬複製之後，`Get-MpThreatDetection` 與 `Get-MpThreat` 都是 0 筆。這只代表那一台測試機當時的 Defender 結果，不代表其他防毒軟體或 SmartScreen 一定不警告。
+
+若你的電腦仍跳出警告，尤其是免安裝版，可以這樣排除：
 
 1. 打開「Windows 安全性」。
 2. 進入「病毒與威脅防護」。
@@ -130,6 +132,12 @@
 6. 若 SmartScreen 仍攔截，回到下載的 exe，右鍵「內容」，若有「解除封鎖」就勾選後按確定。
 
 排除之後請重新啟動本程式。若公司或學校電腦由管理員控管防毒，需要請管理員協助加入排除。
+
+程式碼簽章可以讓 SmartScreen 顯示已驗證的發行者，但新簽的檔案仍可能先出現警告，要等信譽累積。這次沒有申請或設定任何簽章。可選做法：
+
+- Azure Artifact Signing（原 Trusted Signing）Basic：每月 9.99 美元，含 5000 次簽章，超出每次 0.005 美元。個人開發者目前限美國與加拿大；組織可用地區以 Microsoft 文件為準。需要付費 Azure 訂閱，並完成身分驗證。
+- SignPath Foundation：符合條件的開源專案可免費簽章。憑證發行者是 SignPath Foundation，不是你本人。需要公開原始碼、可驗證的自動建置、雙重驗證、程式碼簽章政策，且每次發行都要人工核准。是否接受由基金會決定。
+- 一般 OV 憑證：大約每年 150 到 300 美元，全球可申請。EV 憑證從 2024 年起也不再能直接跳過 SmartScreen。
 
 ### 設定
 
