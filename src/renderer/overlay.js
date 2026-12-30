@@ -887,7 +887,7 @@ window.measureOverlayLayout = function measureOverlayLayout() {
     columns: style.gridTemplateColumns,
     left: { x: leftBox.x, y: leftBox.y, width: leftBox.width, height: leftBox.height, right: leftBox.right },
     right: { x: rightBox.x, y: rightBox.y, width: rightBox.width, height: rightBox.height },
-    twoColumn: leftBox.right <= rightBox.x + 2 && leftBox.width >= 360 && rightBox.width >= 280 && Math.abs(leftBox.top - rightBox.top) <= 4,
+    twoColumn: leftBox.right <= rightBox.x + 2 && leftBox.width >= 260 && rightBox.width >= 280 && Math.abs(leftBox.top - rightBox.top) <= 4,
     fontPx: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--font")) || 0,
     titleButtons: Boolean(document.getElementById("font-smaller") && document.getElementById("font-larger")),
     maxBoxOk,

@@ -128,11 +128,11 @@ button.relax-btn { background: #6a5334; color: var(--gold); }
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(380px, 44%) minmax(0, 1fr);
+  grid-template-columns: minmax(min(380px, calc(100% - 280px)), 44%) minmax(280px, 1fr);
 }
 
 .left {
-  min-width: 380px;
+  min-width: min(380px, calc(100% - 280px));
   min-height: 0;
   display: flex;
   flex-direction: column;

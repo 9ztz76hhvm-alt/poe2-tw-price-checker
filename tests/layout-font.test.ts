@@ -43,8 +43,8 @@ describe("浮窗兩欄與字體", () => {
   it("寬度至少 1024 DIP 時維持左右兩欄，不改成上下堆疊", () => {
     expect(overlayCss).not.toMatch(/@media\s*\(\s*max-width:\s*920px\s*\)/);
     expect(overlayCss).not.toMatch(/grid-template-columns:\s*1fr\s*;/);
-    expect(overlayCss).toMatch(/grid-template-columns:\s*minmax\(380px,\s*44%\)\s*minmax\(0,\s*1fr\)/);
-    expect(overlayCss).toMatch(/\.left\s*\{[^}]*min-width:\s*380px/s);
+    expect(overlayCss).toMatch(/grid-template-columns:\s*minmax\(min\(380px,\s*calc\(100%\s*-\s*280px\)\),\s*44%\)\s*minmax\(280px,\s*1fr\)/);
+    expect(overlayCss).toMatch(/\.left\s*\{[^}]*min-width:\s*min\(380px,\s*calc\(100%\s*-\s*280px\)\)/s);
     expect(overlayCss).toMatch(/\.mod-row\s*\{[^}]*28px\s+minmax\(0,\s*1fr\)\s+70px/s);
     expect(overlayCss).toMatch(/\.mod-row\s*\{[^}]*width:\s*100%/s);
     expect(overlayCss).toMatch(/\.mod-row \.mod-text\s*\{[^}]*white-space:\s*nowrap/s);
