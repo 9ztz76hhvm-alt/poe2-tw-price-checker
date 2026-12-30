@@ -232,6 +232,7 @@ async function main() {
   assertKoffiPresent(unpackedDir);
   await waitForTradeWindow("unpacked");
   await smokeLaunch(exePath, "unpacked");
+  await new Promise((resolve) => setTimeout(resolve, 3000));
 
   const portable = readdirSync(join(root, "release")).find((name) => name.endsWith("-portable.exe"));
   if (portable) {
@@ -242,6 +243,7 @@ async function main() {
     }
     await waitForTradeWindow("portable");
     await smokeLaunch(portablePath, "portable");
+    await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 }
 

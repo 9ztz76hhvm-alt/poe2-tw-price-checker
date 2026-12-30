@@ -186,19 +186,21 @@ async function createDummyGameWindow(): Promise<BrowserWindow> {
 }
 
 async function copyFromDummyWindow(): Promise<boolean> {
-  const dummy = await createDummyGameWindow();
-  try {
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
+  for (let attempt = 1; attempt <= 6; attempt += 1) {
+    const dummy = await createDummyGameWindow();
+    try {
+      dummy.setAlwaysOnTop(true);
       dummy.show();
+      dummy.moveTop();
       dummy.focus();
       await dummy.webContents.executeJavaScript(
         `document.getElementById("item").focus(); document.getElementById("item").select(); true;`,
       );
       clipboard.writeText("");
-      await delay(150);
+      await delay(250);
       await sendCopyChord(false);
       const started = Date.now();
-      while (Date.now() - started < 2000) {
+      while (Date.now() - started < 2500) {
         const text = clipboard.readText();
         if (looksLikeItemText(text) && text.includes("幽暗之語")) {
           logLine("煙霧測試已從模擬遊戲視窗複製物品文字", { attempt });
@@ -207,11 +209,12 @@ async function copyFromDummyWindow(): Promise<boolean> {
         await delay(50);
       }
       logLine("煙霧測試複製尚未成功", { attempt, clipboard: clipboard.readText().slice(0, 80) });
+    } finally {
+      if (!dummy.isDestroyed()) dummy.close();
     }
-    return false;
-  } finally {
-    if (!dummy.isDestroyed()) dummy.close();
+    await delay(300);
   }
+  return false;
 }
 
 export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
@@ -296,12 +299,14 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       } else {
         const dummy = await createDummyGameWindow();
         try {
+          dummy.setAlwaysOnTop(true);
           dummy.show();
+          dummy.moveTop();
           dummy.focus();
           await dummy.webContents.executeJavaScript(
             `document.getElementById("item").focus(); document.getElementById("item").select(); true;`,
           );
-          await delay(250);
+          await delay(400);
           const foreground = await getForegroundWindowInfo();
           report.foregroundTitle = foreground.title;
           const result = await ctx.runPriceCheck();
