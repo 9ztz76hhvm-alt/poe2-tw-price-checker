@@ -2,6 +2,12 @@
 
 ![完整畫面與小助手](wip-overlay-mascot.png)
 
+## 底材模式（只查同底材、同詞綴的魔法裝）
+
+![底材模式](wip-base-mode.png)
+
+![小助手底材模式](wip-mascot-base.png)
+
 ![報價](wip-mascot-price.png) ![查詢中](wip-mascot-thinking.png) ![查不到](wip-mascot-error.png)
 
 ---
