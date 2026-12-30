@@ -1,3 +1,11 @@
+# 1.1.1 製作中的實際畫面（尚未發布）
+
+![完整畫面與小助手](wip-overlay-mascot.png)
+
+![報價](wip-mascot-price.png) ![查詢中](wip-mascot-thinking.png) ![查不到](wip-mascot-error.png)
+
+---
+
 # 小助手造型（原創 3D 風雙馬尾）
 
 待機、思考、開心、抱歉
