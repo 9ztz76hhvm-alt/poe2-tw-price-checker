@@ -97,6 +97,9 @@ async function smokeLaunch(exePath, label) {
   if (!report.filterToggleOk || !report.tradeHotkeyRegistered || !report.tradeOpenOk || !report.tradeHomeOk || !report.tradeOverlaySkipped || !report.groupedSortOk) {
     throw new Error(`${label} 煙霧測試沒有完成詞綴切換、分組排序或開啟交易站熱鍵`);
   }
+  if (!report.layoutStableOk || !report.windowStableOk || !report.mascotShowingResult || !report.strictModsOk || !report.noSilentRelaxOk) {
+    throw new Error(`${label} 煙霧測試沒有通過小價顯示、相同詞綴或版面穩定檢查`);
+  }
   if (process.platform === "win32" && report.elevated === true && !report.sandboxDisabledForElevation) {
     throw new Error(`${label} 以系統管理員執行時沒有關閉 Chromium 沙箱`);
   }

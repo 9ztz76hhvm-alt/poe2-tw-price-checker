@@ -1,6 +1,6 @@
 {
   "name": "poe2-tw-pricecheck",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "流亡黯道2台服查價",
   "author": "流亡黯道2台服查價",
   "license": "MIT",
@@ -21,6 +21,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "electron-updater": "^6.6.2",
     "koffi": "^3.6.0"
   },
   "devDependencies": {
@@ -51,18 +52,31 @@
     "extraMetadata": {
       "main": "dist/main/index.js"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "9ztz76hhvm-alt",
+        "repo": "poe2-tw-price-checker",
+        "releaseType": "release"
+      }
+    ],
     "win": {
       "icon": "assets/icon.png",
       "legalTrademarks": "非官方工具，與 Grinding Gear Games、熱酷科技無關",
       "requestedExecutionLevel": "requireAdministrator",
+      "verifyUpdateCodeSignature": false,
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "Poe2TwPriceCheck-${version}-${arch}.${ext}"

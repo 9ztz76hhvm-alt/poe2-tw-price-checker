@@ -1,0 +1,133 @@
+[
+  {
+    "name": "rare-ring",
+    "item": "龍災 螺旋",
+    "enabledMods": [
+      "增加 12% 找到的物品稀有度",
+      "+48 最大生命",
+      "+28% 火焰抗性",
+      "+25% 冰冷抗性",
+      "增加 14% 找到的物品稀有度"
+    ],
+    "usedStatCount": 5,
+    "relaxed": false,
+    "appTotal": 9,
+    "officialTotal": 9,
+    "sameBaseTotal": 7560,
+    "unmatchedMods": [],
+    "appLowest": "4 神聖石",
+    "officialHeadlineLowest": 4,
+    "headlineCurrency": "divine",
+    "listingMismatches": 0,
+    "queryHasAllEnabledMods": true
+  },
+  {
+    "name": "rare-bow",
+    "item": "精魂 寶記",
+    "enabledMods": [
+      "附加 2 至 40 閃電傷害",
+      "附加 2 至 49 閃電傷害",
+      "+14% 的暴擊傷害加成",
+      "每擊中一個敵人，獲得 3 生命",
+      "每個被擊殺的敵人，獲得 11 魔力",
+      "+45 最大生命",
+      "+32% 火焰抗性"
+    ],
+    "usedStatCount": 7,
+    "relaxed": false,
+    "appTotal": 0,
+    "officialTotal": 0,
+    "sameBaseTotal": 16,
+    "unmatchedMods": [],
+    "appLowest": "",
+    "officialHeadlineLowest": null,
+    "headlineCurrency": "",
+    "listingMismatches": 0,
+    "queryHasAllEnabledMods": true
+  },
+  {
+    "name": "magic-spear",
+    "item": "狠毒的成熟之分支長矛",
+    "enabledMods": [
+      "增加99%物理傷害",
+      "增加11%攻擊速度"
+    ],
+    "usedStatCount": 2,
+    "relaxed": false,
+    "appTotal": 0,
+    "officialTotal": 0,
+    "sameBaseTotal": 0,
+    "unmatchedMods": [],
+    "appLowest": "",
+    "officialHeadlineLowest": null,
+    "headlineCurrency": "",
+    "listingMismatches": 0,
+    "queryHasAllEnabledMods": true
+  },
+  {
+    "name": "live-rare-ring",
+    "item": "蒼空 靈環",
+    "enabledMods": [
+      "增加13%找到的物品稀有度",
+      "攻擊附加1至3物理傷害",
+      "增加23%混沌傷害",
+      "+24%火焰抗性",
+      "+22%冰冷抗性",
+      "6.2每秒生命回復"
+    ],
+    "usedStatCount": 6,
+    "relaxed": false,
+    "appTotal": 1,
+    "officialTotal": 1,
+    "sameBaseTotal": 7559,
+    "unmatchedMods": [],
+    "appLowest": "1 機會石",
+    "officialHeadlineLowest": 1,
+    "headlineCurrency": "chance",
+    "listingMismatches": 0,
+    "queryHasAllEnabledMods": true
+  },
+  {
+    "name": "live-rare-bow",
+    "item": "精魂 渴望",
+    "enabledMods": [
+      "附加15至20冰冷傷害",
+      "增加18%攻擊速度",
+      "+19點敏捷",
+      "增加33%暴擊率"
+    ],
+    "usedStatCount": 5,
+    "relaxed": false,
+    "appTotal": 0,
+    "officialTotal": 0,
+    "sameBaseTotal": 33,
+    "unmatchedMods": [],
+    "appLowest": "",
+    "officialHeadlineLowest": null,
+    "headlineCurrency": "",
+    "listingMismatches": 0,
+    "queryHasAllEnabledMods": true
+  },
+  {
+    "name": "live-rare-amulet",
+    "item": "宿敵 聖物",
+    "enabledMods": [
+      "2.7每秒生命回復",
+      "增加16%法術傷害",
+      "+436命中值",
+      "增加14%找到的物品稀有度",
+      "+20點全部能力值"
+    ],
+    "usedStatCount": 6,
+    "relaxed": false,
+    "appTotal": 1,
+    "officialTotal": 1,
+    "sameBaseTotal": 3402,
+    "unmatchedMods": [],
+    "appLowest": "1 機會石",
+    "officialHeadlineLowest": 1,
+    "headlineCurrency": "chance",
+    "listingMismatches": 0,
+    "queryHasAllEnabledMods": true
+  }
+]

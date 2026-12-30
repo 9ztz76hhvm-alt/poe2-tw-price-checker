@@ -3,6 +3,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  desktopCapturer,
   dialog,
   globalShortcut,
   ipcMain,
@@ -13,17 +14,29 @@ import {
   shell,
   Tray,
 } from "electron";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { groupAndSortListings, normalizeSort } from "../shared/sort";
+import { normalizeFontSize, overlaySizeForFont } from "../shared/font";
+import { enabledModTexts, relaxFilters } from "../shared/filters";
 import { prettyHotkey, tradeOpenTarget, tradeSearchHomeUrl, validateHotkeyPair } from "../shared/hotkeys";
+import { friendlyMascotError, mascotWindowSize } from "../shared/mascot";
 import { looksLikeItemText } from "../shared/parser";
+import { relaxChangeList } from "../shared/sell";
+import { groupAndSortListings, normalizeSort } from "../shared/sort";
 import type { AppSettings, PriceCheckResult, SearchFilters, SortPreference } from "../shared/types";
 import { titleLooksLikeGame } from "../shared/window-title";
 import { logDirectory, logFilePath, logLine } from "./log";
 import { loadSettings, saveSettings } from "./settings";
 import { runSmokeTest } from "./smoke";
 import { TradeClient } from "./trade-client";
+import {
+  checkForUpdates,
+  currentUpdateState,
+  installUpdateNow,
+  openUpdateDownload,
+  startAutoUpdate,
+  type UpdateState,
+} from "./updater";
 import {
   getForegroundWindowInfo,
   isCurrentProcessElevated,
@@ -32,6 +45,7 @@ import {
 
 let tray: Tray | null = null;
 let overlay: BrowserWindow | null = null;
+let mascot: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let currencyWindow: BrowserWindow | null = null;
 let settings: AppSettings;
@@ -43,14 +57,19 @@ let lastHotkeyError = "";
 let lastHotkeyWarning = "";
 let overlayPinned = false;
 let lastOverlayPayload: unknown = null;
+let lastMascotPayload: unknown = null;
 let lastPriceResult: PriceCheckResult | null = null;
 let lastPriceError = "";
 let lastItemText = "";
 let lastTradeOpenUrl = "";
 let lastTradeOpenError = "";
+let lastRelaxed = false;
+let lastRelaxChanges: string[] = [];
+let mascotHovering = false;
 
 const isDevLinux = process.platform !== "win32";
 const smokeMode = process.argv.includes("--smoke-test") || process.env.POE2_SMOKE_TEST === "1";
+const captureDir = process.argv.find((item) => item.startsWith("--capture-dir="))?.slice("--capture-dir=".length) || "";
 
 function assetPath(...parts: string[]): string {
   return join(app.getAppPath(), "assets", ...parts);
@@ -71,12 +90,38 @@ function loadTrayImage(): Electron.NativeImage {
   return nativeImage.createEmpty();
 }
 
+function workAreaFor(win?: BrowserWindow | null) {
+  const point = win ? win.getBounds() : screen.getCursorScreenPoint();
+  return screen.getDisplayNearestPoint({ x: point.x, y: point.y }).workArea;
+}
+
+function cappedOverlaySize() {
+  const size = overlaySizeForFont(settings.fontSize);
+  const area = workAreaFor(overlay);
+  const maxW = Math.max(640, Math.floor(area.width * 0.72));
+  const maxH = Math.max(520, Math.floor(area.height * 0.86));
+  return {
+    width: Math.min(size.width, maxW),
+    height: Math.min(size.height, maxH),
+    minWidth: Math.min(size.minWidth, maxW),
+    minHeight: Math.min(size.minHeight, maxH),
+  };
+}
+
+function applyOverlaySize(): void {
+  if (!overlay || overlay.isDestroyed()) return;
+  const size = cappedOverlaySize();
+  overlay.setMinimumSize(size.minWidth, size.minHeight);
+  overlay.setSize(size.width, size.height);
+}
+
 function createOverlay(): BrowserWindow {
+  const size = cappedOverlaySize();
   const win = new BrowserWindow({
-    width: 620,
-    height: 780,
-    minWidth: 480,
-    minHeight: 560,
+    width: size.width,
+    height: size.height,
+    minWidth: size.minWidth,
+    minHeight: size.minHeight,
     show: false,
     frame: false,
     transparent: true,
@@ -95,16 +140,49 @@ function createOverlay(): BrowserWindow {
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadFile(rendererPath("overlay.html"));
+  win.webContents.on("did-finish-load", () => broadcastUiSettings());
   win.on("blur", () => {
     if (!overlayPinned && win.isVisible()) hideOverlay();
   });
   return win;
 }
 
+function createMascot(): BrowserWindow {
+  const size = mascotWindowSize(settings.mascotSize, settings.fontSize, false);
+  const win = new BrowserWindow({
+    width: size.width,
+    height: size.height,
+    show: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    fullscreenable: false,
+    hasShadow: false,
+    focusable: true,
+    webPreferences: {
+      preload: join(__dirname, "..", "preload", "index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.setAlwaysOnTop(true, "screen-saver");
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.loadFile(rendererPath("mascot.html"));
+  win.webContents.on("did-finish-load", () => {
+    broadcastUiSettings();
+    if (lastMascotPayload) win.webContents.send("mascot:state", lastMascotPayload);
+  });
+  return win;
+}
+
 function createCurrencyWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 640,
-    height: 720,
+    width: 720,
+    height: 760,
     show: false,
     autoHideMenuBar: true,
     title: "流亡黯道2台服查價 — 通貨比值",
@@ -116,6 +194,7 @@ function createCurrencyWindow(): BrowserWindow {
     },
   });
   win.loadFile(rendererPath("currency.html"));
+  win.webContents.on("did-finish-load", () => broadcastUiSettings());
   win.on("close", (event) => {
     if (!(app as typeof app & { quitting?: boolean }).quitting) {
       event.preventDefault();
@@ -127,8 +206,8 @@ function createCurrencyWindow(): BrowserWindow {
 
 function createSettingsWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 520,
-    height: 520,
+    width: 640,
+    height: 760,
     show: false,
     autoHideMenuBar: true,
     title: "流亡黯道2台服查價 — 設定",
@@ -140,6 +219,7 @@ function createSettingsWindow(): BrowserWindow {
     },
   });
   win.loadFile(rendererPath("settings.html"));
+  win.webContents.on("did-finish-load", () => broadcastUiSettings());
   win.on("close", (event) => {
     if (!(app as typeof app & { quitting?: boolean }).quitting) {
       event.preventDefault();
@@ -187,12 +267,24 @@ function hideOverlay(): void {
   unregisterEscape();
 }
 
+function hideMascot(): void {
+  if (mascot?.isVisible()) mascot.hide();
+}
+
+function hidePriceUi(): void {
+  hideOverlay();
+  hideMascot();
+}
+
 function unregisterEscape(): void {
   globalShortcut.unregister("Escape");
 }
 
 function registerEscape(): void {
-  globalShortcut.register("Escape", () => hideOverlay());
+  globalShortcut.register("Escape", () => {
+    hideOverlay();
+    if (settings.priceView === "mascot") hideMascot();
+  });
 }
 
 function placeOverlayNearCursor(): void {
@@ -217,7 +309,21 @@ function placeOverlayNearCursor(): void {
   );
 }
 
-function sendOverlay(payload: unknown): void {
+function placeMascot(withBubble: boolean): void {
+  if (!mascot) return;
+  const size = mascotWindowSize(settings.mascotSize, settings.fontSize, withBubble);
+  mascot.setSize(size.width, size.height);
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const area = display.workArea;
+  const margin = 12;
+  const right = settings.mascotPosition.endsWith("right");
+  const bottom = settings.mascotPosition.startsWith("bottom");
+  const x = right ? area.x + area.width - size.width - margin : area.x + margin;
+  const y = bottom ? area.y + area.height - size.height - margin : area.y + margin;
+  mascot.setPosition(x, y, false);
+}
+
+function sendOverlay(payload: unknown, options?: { reposition?: boolean }): void {
   lastOverlayPayload = payload;
   if (!overlay) overlay = createOverlay();
   const deliver = () => overlay?.webContents.send("overlay:state", payload);
@@ -226,7 +332,11 @@ function sendOverlay(payload: unknown): void {
   } else {
     deliver();
   }
-  placeOverlayNearCursor();
+  const shouldPlace = options?.reposition ?? !overlay.isVisible();
+  if (shouldPlace) {
+    applyOverlaySize();
+    placeOverlayNearCursor();
+  }
   if (smokeMode) overlay.show();
   else overlay.showInactive();
   if (payload && typeof payload === "object" && (payload as { status?: string }).status === "result") {
@@ -234,6 +344,88 @@ function sendOverlay(payload: unknown): void {
   }
   registerEscape();
   logLine("已顯示查價浮窗", payload && typeof payload === "object" ? (payload as { status?: string }).status : "");
+}
+
+function sendMascot(payload: Record<string, unknown>): void {
+  lastMascotPayload = { ...payload, settings };
+  if (!mascot) mascot = createMascot();
+  const withBubble = payload.mood !== "idle" || Boolean(payload.updateMessage);
+  const deliver = () => mascot?.webContents.send("mascot:state", lastMascotPayload);
+  if (mascot.webContents.isLoading()) {
+    mascot.webContents.once("did-finish-load", deliver);
+  } else {
+    deliver();
+  }
+  placeMascot(Boolean(withBubble));
+  mascot.setIgnoreMouseEvents(true, { forward: true });
+  if (smokeMode) mascot.show();
+  else mascot.showInactive();
+  registerEscape();
+}
+
+function presentCheck(payload: { status: string; message?: string; result?: PriceCheckResult }): void {
+  lastOverlayPayload = payload;
+  if (settings.priceView === "overlay" || overlay?.isVisible()) {
+    sendOverlay(payload, { reposition: payload.status !== "result" || !overlay?.isVisible() });
+  }
+  if (settings.priceView === "mascot") {
+    sendMascot(mascotFromCheck(payload));
+    if (payload.status === "result" && overlay?.isVisible()) {
+      sendOverlay(payload, { reposition: false });
+    }
+  } else if (payload.status !== "result" || !overlay?.isVisible()) {
+    hideMascot();
+  }
+}
+
+function mascotFromCheck(payload: { status: string; message?: string; result?: PriceCheckResult }): Record<string, unknown> {
+  const update = currentUpdateState();
+  if (payload.status === "loading") {
+    return { mood: "thinking", text: "等我一下，我去市集找一模一樣的掛單…", html: "等我一下，我去市集找一模一樣的掛單…" };
+  }
+  if (payload.status === "error") {
+    const text = friendlyMascotError(payload.message || "");
+    return { mood: "sorry", text, html: escapeHtml(text) };
+  }
+  const result = payload.result;
+  const sell = result?.sell;
+  if (!result || !sell) {
+    return { mood: "sorry", text: "這次沒查到，等一下再試一次好嗎？" };
+  }
+  const html = sellSpeechHtml(sell);
+  return {
+    mood: sell.source === "none" || sell.noIdentical ? "sorry" : "happy",
+    text: sell.speech,
+    html,
+    copyText: sell.copyText,
+    offerRelax: sell.offerRelax,
+    updateReady: update.status === "ready",
+    updateDownload: update.status === "portable-available",
+    updateMessage: update.status === "ready" ? "新版本好了，重新啟動就更新" : "",
+  };
+}
+
+function sellSpeechHtml(sell: PriceCheckResult["sell"]): string {
+  if (sell.noIdentical || sell.source === "none") {
+    return `${escapeHtml(sell.speech)}<span class="hint">點我看完整明細 ▸</span>`;
+  }
+  const lowest = `<span class="num">${escapeHtml(sell.lowestText)}</span>`;
+  const suggested = `<span class="num good">${escapeHtml(sell.suggestedText)}</span>`;
+  const copy = sell.copyText
+    ? ` <button type="button" class="copy-inline" data-copy="${escapeHtml(sell.copyText)}">複製</button>`
+    : "";
+  const lead = sell.fewListings
+    ? `詞綴一模一樣的很少，只有 <span class="num">${sell.comparableCount}</span> 筆～`
+    : `詞綴一模一樣的有 <span class="num">${sell.comparableCount}</span> 筆～`;
+  return `<p class="lead">${lead}</p><p class="price-line">最低賣 ${lowest}</p><p>建議掛 ${suggested}${copy} 就能快賣！</p><span class="hint">點我看完整明細 ▸</span>`;
+}
+
+function escapeHtml(value: string): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function notify(title: string, body: string): void {
@@ -326,16 +518,19 @@ async function ensureGameFocus(): Promise<void> {
 
 async function runPriceCheck(explicitText?: string): Promise<PriceCheckResult | null> {
   if (checking) {
-    sendOverlay({ status: "error", message: "上一次查價還在進行，請稍候再試。" });
+    presentCheck({ status: "error", message: "上一次查價還在進行，請稍候再試。" });
     return null;
   }
   checking = true;
   lastPriceResult = null;
   lastPriceError = "";
+  lastRelaxed = false;
+  lastRelaxChanges = [];
+  const started = Date.now();
   try {
     logLine(explicitText ? "開始用指定文字查價" : "開始查價");
     if (!explicitText) await ensureGameFocus();
-    sendOverlay({ status: "loading", message: "正在讀取物品並查詢台服市集…" });
+    presentCheck({ status: "loading", message: "正在讀取物品並查詢台服市集…" });
     const text = explicitText ?? (await readItemFromGame());
     if (!looksLikeItemText(text)) {
       throw new Error("剪貼簿內容不是物品資料。請在遊戲中把滑鼠移到物品上再查價，或先複製物品文字。");
@@ -343,14 +538,16 @@ async function runPriceCheck(explicitText?: string): Promise<PriceCheckResult | 
     lastItemText = text;
     const result = await trade.checkClipboardText(text);
     lastPriceResult = result;
-    sendOverlay({ status: "result", result });
+    const wait = Math.max(0, 700 - (Date.now() - started));
+    if (wait) await delay(wait);
+    presentCheck({ status: "result", result });
     logLine("查價完成", { total: result.total, league: result.league, name: result.item.displayName || result.item.name });
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     lastPriceError = message;
     logLine("查價失敗", message);
-    sendOverlay({ status: "error", message });
+    presentCheck({ status: "error", message });
     return null;
   } finally {
     checking = false;
@@ -362,10 +559,21 @@ async function checkClipboardText(): Promise<void> {
   if (!looksLikeItemText(text)) {
     const message = "剪貼簿裡沒有物品文字。請先在遊戲中對物品按 Ctrl+C，或把物品文字複製起來。";
     logLine(message);
-    sendOverlay({ status: "error", message });
+    presentCheck({ status: "error", message });
     return;
   }
   await runPriceCheck(text);
+}
+
+async function researchWithFilters(filters: SearchFilters, relaxed = lastRelaxed, relaxChanges = lastRelaxChanges) {
+  if (!lastItemText) throw new Error("還沒有可重查的物品。");
+  const result = await trade.checkClipboardText(lastItemText, filters, { relaxed, relaxChanges });
+  lastPriceResult = result;
+  lastRelaxed = relaxed;
+  lastRelaxChanges = relaxChanges;
+  presentCheck({ status: "result", result });
+  if (overlay?.isVisible()) sendOverlay({ status: "result", result }, { reposition: false });
+  return result;
 }
 
 function openLogFile(): void {
@@ -436,7 +644,7 @@ async function runOpenTradeSearch(explicitText?: string): Promise<string> {
   lastTradeOpenError = "";
   const league = settings.league || "標準模式";
   const home = tradeSearchHomeUrl(league);
-  hideOverlay();
+  hidePriceUi();
   try {
     if (explicitText === undefined) await ensureGameFocus();
     let text = explicitText ?? "";
@@ -476,6 +684,7 @@ function createTray(): void {
     { label: "開啟設定", click: () => showSettings() },
     { label: "通貨比值", click: () => showCurrencyPanel() },
     { label: "用剪貼簿文字查價", click: () => void checkClipboardText() },
+    { label: "檢查更新", click: () => void checkForUpdates() },
     { label: "開啟記錄檔", click: () => openLogFile() },
     {
       label: "重新載入交易資料",
@@ -503,6 +712,52 @@ function createTray(): void {
   tray.on("double-click", () => showSettings());
 }
 
+function broadcastUiSettings(): void {
+  for (const win of [overlay, mascot, settingsWindow, currencyWindow]) {
+    if (win && !win.isDestroyed()) win.webContents.send("ui:settings", settings);
+  }
+}
+
+function applySettingsSideEffects(previous?: AppSettings): void {
+  broadcastUiSettings();
+  if (!previous || previous.fontSize !== settings.fontSize) applyOverlaySize();
+  if (mascot?.isVisible()) {
+    const payload = (lastMascotPayload || { mood: "idle" }) as Record<string, unknown>;
+    sendMascot(payload);
+  }
+  if (settings.priceView === "overlay") hideMascot();
+}
+
+function onUpdateState(state: UpdateState): void {
+  for (const win of [overlay, mascot, settingsWindow]) {
+    if (win && !win.isDestroyed()) win.webContents.send("update:state", state);
+  }
+  if (state.status === "ready") {
+    sendMascot({
+      mood: "happy",
+      text: "新版本好了，重新啟動就更新",
+      html: "新版本好了，重新啟動就更新",
+      updateReady: true,
+      updateMessage: "新版本好了，重新啟動就更新",
+    });
+    notify("新版本好了", "重新啟動就更新。遊戲進行中不會自動關掉。");
+  } else if (state.status === "portable-available") {
+    sendMascot({
+      mood: "happy",
+      text: state.message,
+      html: escapeHtml(state.message),
+      updateDownload: true,
+      updateMessage: state.message,
+    });
+  }
+}
+
+async function gameIsForeground(): Promise<boolean> {
+  if (process.platform !== "win32") return false;
+  const foreground = await getForegroundWindowInfo();
+  return Boolean(foreground.readable && titleLooksLikeGame(foreground.title, settings.gameTitleHints));
+}
+
 function setupIpc(): void {
   ipcMain.on("overlay:close", () => hideOverlay());
   ipcMain.on("overlay:open-trade", (_event, url: string) => {
@@ -513,12 +768,11 @@ function setupIpc(): void {
   });
   ipcMain.on("currency:open", () => showCurrencyPanel());
   ipcMain.handle("currency:get", async (_event, force: boolean) => refreshCurrencyPanel(Boolean(force)));
-  ipcMain.handle("overlay:research", async (_event, filters: SearchFilters) => {
-    if (!lastItemText) throw new Error("還沒有可重查的物品。");
-    const result = await trade.checkClipboardText(lastItemText, filters, { relax: false });
-    lastPriceResult = result;
-    sendOverlay({ status: "result", result });
-    return result;
+  ipcMain.handle("overlay:research", async (_event, filters: SearchFilters) => researchWithFilters(filters, false, []));
+  ipcMain.handle("overlay:relax", async () => {
+    if (!lastPriceResult) throw new Error("還沒有可放寬的查詢。");
+    const changes = relaxChangeList(enabledModTexts(lastPriceResult.filters));
+    return researchWithFilters(relaxFilters(lastPriceResult.filters), true, changes);
   });
   ipcMain.handle("overlay:set-sort", async (_event, sort: SortPreference) => {
     const next = normalizeSort(sort);
@@ -526,9 +780,48 @@ function setupIpc(): void {
     if (!lastPriceResult) return null;
     const arranged = groupAndSortListings(lastPriceResult.listings, next, lastPriceResult.currencyPanel);
     lastPriceResult = { ...lastPriceResult, listings: arranged.listings, groups: arranged.groups, sort: next };
-    sendOverlay({ status: "result", result: lastPriceResult });
+    presentCheck({ status: "result", result: lastPriceResult });
+    if (overlay?.isVisible()) sendOverlay({ status: "result", result: lastPriceResult }, { reposition: false });
     return lastPriceResult;
   });
+  ipcMain.handle("ui:get", async () => settings);
+  ipcMain.handle("ui:set-font", async (_event, fontSize: string) => {
+    const previous = settings;
+    settings = saveSettings({ ...settings, fontSize: normalizeFontSize(fontSize) });
+    applySettingsSideEffects(previous);
+    return settings;
+  });
+  ipcMain.handle("ui:set-details", async (_event, show: boolean) => {
+    settings = saveSettings({ ...settings, showListingDetails: Boolean(show) });
+    broadcastUiSettings();
+    return settings;
+  });
+  ipcMain.handle("price:copy", async (_event, text: string) => {
+    clipboard.writeText(String(text || ""));
+    return true;
+  });
+  ipcMain.on("mascot:interactive", (_event, interactive: boolean) => {
+    if (!mascot || mascot.isDestroyed()) return;
+    mascot.setIgnoreMouseEvents(!interactive, { forward: true });
+  });
+  ipcMain.on("mascot:open-overlay", () => {
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
+    else if (lastPriceResult) sendOverlay({ status: "result", result: lastPriceResult }, { reposition: true });
+  });
+  ipcMain.on("mascot:hide", () => {
+    if (!mascotHovering) hideMascot();
+  });
+  ipcMain.on("mascot:hover", (_event, hovering: boolean) => {
+    mascotHovering = Boolean(hovering);
+  });
+  ipcMain.handle("update:install", async () => {
+    if (await gameIsForeground()) {
+      notify("先不要更新", "遊戲還在前景。關掉遊戲或等你離開後，再重新啟動就會更新。");
+      return false;
+    }
+    return installUpdateNow();
+  });
+  ipcMain.on("update:open-download", () => openUpdateDownload());
   ipcMain.handle("settings:get", async () => {
     try {
       await trade.ensureData();
@@ -558,7 +851,9 @@ function setupIpc(): void {
         rejected: true,
       };
     }
+    const previous = settings;
     settings = saveSettings(next);
+    applySettingsSideEffects(previous);
     const hotkeyOk = registerHotkeys();
     return { settings, leagues: trade.getLeagues(), hotkeyOk, hotkeyError: lastHotkeyError, hotkeyWarning: lastHotkeyWarning };
   });
@@ -584,6 +879,90 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function captureWindow(win: BrowserWindow | null, file: string): Promise<void> {
+  if (!win || win.isDestroyed()) throw new Error(`無法截圖：${file}`);
+  await delay(250);
+  const image = await win.webContents.capturePage();
+  writeFileSync(file, image.toPNG());
+}
+
+async function captureScreenshots(dir: string): Promise<number> {
+  mkdirSync(dir, { recursive: true });
+  const ring = `物品種類: 戒指
+稀有度: 稀有
+龍災 螺旋
+金光戒指
+--------
+需求:
+等級: 40
+--------
+物品等級: 72
+--------
+增加 12% 找到的物品稀有度 (implicit)
+--------
++48 最大生命
++28% 火焰抗性
++25% 冰冷抗性
+增加 14% 找到的物品稀有度
+`;
+  try {
+    const previousFont = settings;
+    settings = saveSettings({ ...settings, fontSize: "large", priceView: "mascot" });
+    applySettingsSideEffects(previousFont);
+    sendMascot({ mood: "idle", text: "" });
+    await delay(400);
+    await captureWindow(mascot, join(dir, "mascot-idle.png"));
+
+    presentCheck({ status: "loading", message: "正在讀取物品並查詢台服市集…" });
+    await delay(400);
+    await captureWindow(mascot, join(dir, "mascot-thinking.png"));
+
+    clipboard.writeText(ring);
+    await checkClipboardText();
+    await delay(500);
+    await captureWindow(mascot, join(dir, "mascot-price.png"));
+
+    settingsWindow?.hide();
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
+    await delay(500);
+    await captureWindow(overlay, join(dir, "overlay-two-column.png"));
+    await captureWindow(mascot, join(dir, "mascot-click-through-overlay.png"));
+    const screens = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1920, height: 1200 } });
+    if (screens[0]) writeFileSync(join(dir, "desktop-overlay-and-mascot.png"), screens[0].thumbnail.toPNG());
+    overlay?.setMinimumSize(640, 520);
+    overlay?.setSize(780, 760);
+    await delay(300);
+    await captureWindow(overlay, join(dir, "overlay-stacked.png"));
+    applyOverlaySize();
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: false });
+
+    presentCheck({ status: "error", message: "剪貼簿內容不是物品資料。請在遊戲中把滑鼠移到物品上再查價，或先複製物品文字。" });
+    await delay(400);
+    await captureWindow(mascot, join(dir, "mascot-error.png"));
+
+    clipboard.writeText(ring);
+    await checkClipboardText();
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
+    showSettings();
+    await delay(400);
+    await captureWindow(settingsWindow, join(dir, "settings-default.png"));
+    await captureWindow(overlay, join(dir, "overlay-font-large.png"));
+
+    const previous = settings;
+    settings = saveSettings({ ...settings, fontSize: "xlarge" });
+    applySettingsSideEffects(previous);
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: false });
+    await delay(400);
+    await captureWindow(overlay, join(dir, "overlay-font-xlarge.png"));
+    await captureWindow(settingsWindow, join(dir, "settings-xlarge.png"));
+    await captureWindow(mascot, join(dir, "mascot-font-xlarge.png"));
+    return 0;
+  } catch (error) {
+    logLine("截圖失敗", error instanceof Error ? error.message : String(error));
+    return 1;
+  }
+}
+
 async function announceStartup(hotkeyOk: boolean): Promise<void> {
   const hotkey = prettyHotkey(settings.hotkey);
   const elevated = isCurrentProcessElevated();
@@ -598,7 +977,7 @@ async function announceStartup(hotkeyOk: boolean): Promise<void> {
   if (hotkeyOk) {
     notify(
       "流亡黯道2台服查價已在執行",
-      `遊戲中按 ${hotkey} 查價，按 ${prettyHotkey(settings.tradeHotkey)} 直接開台服交易站。系統匣圖示可開啟設定、通貨比值與記錄檔。`,
+      `遊戲中按 ${hotkey} 查價，按 ${prettyHotkey(settings.tradeHotkey)} 直接開台服交易站。右下角的小價會告訴你物品值多少。`,
     );
   }
   if (process.platform === "win32" && elevated === false) {
@@ -609,7 +988,7 @@ async function announceStartup(hotkeyOk: boolean): Promise<void> {
   }
 }
 
-const gotLock = smokeMode || app.requestSingleInstanceLock();
+const gotLock = smokeMode || Boolean(captureDir) || app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
@@ -635,6 +1014,7 @@ if (!gotLock) {
       showSettings();
     }
     overlay = createOverlay();
+    mascot = createMascot();
     const hotkeyOk = registerHotkeys();
     try {
       await trade.ensureData();
@@ -652,9 +1032,19 @@ if (!gotLock) {
       tray?.setToolTip(`流亡黯道2台服查價 — 資料載入失敗：${message}`);
       if (!smokeMode) notify("交易資料載入失敗", message);
     }
+    startAutoUpdate(onUpdateState, { smokeMode });
     await announceStartup(hotkeyOk);
+    if (!smokeMode && settings.priceView === "mascot") {
+      sendMascot({ mood: "idle", text: "" });
+    }
     if (isDevLinux && !smokeMode) {
       showSettings();
+    }
+    if (captureDir) {
+      overlayPinned = true;
+      const code = await captureScreenshots(captureDir);
+      app.exit(code);
+      return;
     }
     if (smokeMode) {
       overlayPinned = true;
@@ -662,24 +1052,24 @@ if (!gotLock) {
         hotkeyOk,
         hotkey: settings.hotkey,
         getOverlay: () => overlay,
+        getMascot: () => mascot,
         getLastResult: () => lastPriceResult,
         getLastError: () => lastPriceError,
         getLastOverlayPayload: () => lastOverlayPayload,
+        getLastMascotPayload: () => lastMascotPayload,
         runPriceCheck,
         checkClipboardText,
         ensureData: () => trade.ensureData(),
-        researchFilters: async (filters: SearchFilters) => {
-          if (!lastItemText) return null;
-          const result = await trade.checkClipboardText(lastItemText, filters, { relax: false });
-          lastPriceResult = result;
-          sendOverlay({ status: "result", result });
-          return result;
+        openFullOverlay: () => {
+          if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
         },
+        researchFilters: async (filters: SearchFilters) => researchWithFilters(filters, false, []),
         openTradeSearch: (text?: string) => runOpenTradeSearch(text),
         getLastTradeUrl: () => lastTradeOpenUrl,
         getTradeHotkey: () => settings.tradeHotkey,
         tradeHotkeyRegistered: Boolean(registeredTradeHotkey && globalShortcut.isRegistered(settings.tradeHotkey)),
         getCurrencyPanel: () => trade.getCurrencyPanel(settings.league, false, ["divine", "chaos"]),
+        getSettings: () => settings,
       });
       app.exit(code);
     }
@@ -697,6 +1087,10 @@ app.on("will-quit", () => {
 
 app.on("window-all-closed", () => {
   // Keep running in the tray.
+});
+
+app.on("before-quit", () => {
+  (app as typeof app & { quitting?: boolean }).quitting = true;
 });
 
 export type { PriceCheckResult };

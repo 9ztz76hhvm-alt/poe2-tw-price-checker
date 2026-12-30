@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-font="large">
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
@@ -8,7 +8,7 @@
   </head>
   <body>
     <h1>流亡黯道2台服查價</h1>
-    <p class="lead">打開程式後就能用。遊戲中把滑鼠移到物品上，按 Ctrl+D 查價。</p>
+    <p class="lead">打開程式後就能用。遊戲中把滑鼠移到物品上，按 Ctrl+D，右下角的小價會告訴你值多少。</p>
 
     <label>聯盟
       <select id="league"></select>
@@ -24,6 +24,22 @@
       <span class="hint">預設 Ctrl+Shift+D。會直接打開台服交易站，不開浮窗。</span>
     </label>
 
+    <label>字體大小
+      <select id="fontSize">
+        <option value="small">小</option>
+        <option value="medium">中</option>
+        <option value="large">大</option>
+        <option value="xlarge">特大</option>
+      </select>
+    </label>
+
+    <label>查價顯示
+      <select id="priceView">
+        <option value="mascot">小價（預設）</option>
+        <option value="overlay">完整浮窗</option>
+      </select>
+    </label>
+
     <div class="row">
       <button id="save" type="button">儲存設定</button>
     </div>
@@ -31,6 +47,32 @@
 
     <details class="advanced">
       <summary>進階</summary>
+
+      <label>小價外觀
+        <select id="mascotSkin">
+          <option value="girl">小價</option>
+          <option value="robot">小機器人</option>
+        </select>
+      </label>
+      <label>閒置幾秒後隱藏
+        <input id="mascotAutoHideSec" type="number" min="0" max="60" />
+        <span class="hint">0 代表不自動隱藏。</span>
+      </label>
+      <label>小價大小
+        <select id="mascotSize">
+          <option value="small">小</option>
+          <option value="medium">中</option>
+          <option value="large">大</option>
+        </select>
+      </label>
+      <label>小價位置
+        <select id="mascotPosition">
+          <option value="bottom-right">右下</option>
+          <option value="bottom-left">左下</option>
+          <option value="top-right">右上</option>
+          <option value="top-left">左上</option>
+        </select>
+      </label>
 
       <label>掛單狀態
         <select id="status">
@@ -41,10 +83,10 @@
         </select>
       </label>
 
-      <label class="check"><input id="includeRareStats" type="checkbox" /> 稀有／魔法裝備查價時帶入詞綴</label>
+      <label class="check"><input id="includeRareStats" type="checkbox" /> 查價時要求每一條詞綴都接近這件物品</label>
       <label>詞綴容差
         <input id="statTolerance" type="number" min="0.5" max="1" step="0.05" />
-        <span class="hint">0.8 代表用物品數值的 80% 當搜尋下限。</span>
+        <span class="hint">0.9 代表用物品數值的 90% 當搜尋下限。</span>
       </label>
 
       <label class="check"><input id="requireGameFocus" type="checkbox" /> 只有遊戲視窗在前景時才回應熱鍵</label>
@@ -66,6 +108,7 @@
       <p class="hint">若遊戲以系統管理員執行，本程式也必須以系統管理員開啟，否則遊戲中按熱鍵會沒反應。</p>
     </details>
 
+    <script src="font.js"></script>
     <script src="settings.js"></script>
   </body>
 </html>

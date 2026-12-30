@@ -2,6 +2,12 @@ const fields = {
   league: document.getElementById("league"),
   hotkey: document.getElementById("hotkey"),
   tradeHotkey: document.getElementById("tradeHotkey"),
+  fontSize: document.getElementById("fontSize"),
+  priceView: document.getElementById("priceView"),
+  mascotSkin: document.getElementById("mascotSkin"),
+  mascotAutoHideSec: document.getElementById("mascotAutoHideSec"),
+  mascotSize: document.getElementById("mascotSize"),
+  mascotPosition: document.getElementById("mascotPosition"),
   status: document.getElementById("status"),
   includeRareStats: document.getElementById("includeRareStats"),
   statTolerance: document.getElementById("statTolerance"),
@@ -14,11 +20,18 @@ let current = null;
 
 window.poe2.getSettingsState().then((state) => {
   current = state.settings;
+  window.applyUiSettings(current);
   fillLeagues(state.leagues || [], current.league);
   fields.hotkey.value = prettyHotkey(current.hotkey);
   fields.hotkey.dataset.accelerator = current.hotkey;
   fields.tradeHotkey.value = prettyHotkey(current.tradeHotkey || "CommandOrControl+Shift+D");
   fields.tradeHotkey.dataset.accelerator = current.tradeHotkey || "CommandOrControl+Shift+D";
+  fields.fontSize.value = current.fontSize || "large";
+  fields.priceView.value = current.priceView || "mascot";
+  fields.mascotSkin.value = current.mascotSkin || "girl";
+  fields.mascotAutoHideSec.value = current.mascotAutoHideSec ?? 12;
+  fields.mascotSize.value = current.mascotSize || "medium";
+  fields.mascotPosition.value = current.mascotPosition || "bottom-right";
   fields.status.value = current.status;
   fields.includeRareStats.checked = current.includeRareStats;
   fields.statTolerance.value = current.statTolerance;
@@ -27,6 +40,12 @@ window.poe2.getSettingsState().then((state) => {
   const elevated = state.elevated === true ? "是" : state.elevated === false ? "否" : "未知";
   statusText.textContent = `版本 ${state.version || ""} · 系統管理員：${elevated}${state.hotkeyError ? ` · ${state.hotkeyError}` : ""}`;
 });
+
+window.poe2.onUiSettings((settings) => {
+  window.applyUiSettings(settings);
+  if (settings && settings.fontSize) fields.fontSize.value = settings.fontSize;
+});
+fields.fontSize.addEventListener("change", () => window.applyUiSettings({ fontSize: fields.fontSize.value }));
 
 function bindHotkeyField(field) {
   field.addEventListener("keydown", (event) => {
@@ -53,6 +72,12 @@ document.getElementById("save").addEventListener("click", async () => {
     league: fields.league.value,
     hotkey: fields.hotkey.dataset.accelerator || current.hotkey,
     tradeHotkey: fields.tradeHotkey.dataset.accelerator || current.tradeHotkey,
+    fontSize: fields.fontSize.value,
+    priceView: fields.priceView.value,
+    mascotSkin: fields.mascotSkin.value,
+    mascotAutoHideSec: Number(fields.mascotAutoHideSec.value),
+    mascotSize: fields.mascotSize.value,
+    mascotPosition: fields.mascotPosition.value,
     status: fields.status.value,
     sortView: current.sortView,
     sortKey: current.sortKey,
@@ -61,9 +86,11 @@ document.getElementById("save").addEventListener("click", async () => {
     statTolerance: Number(fields.statTolerance.value),
     requireGameFocus: fields.requireGameFocus.checked,
     poesessid: fields.poesessid.value.trim(),
+    showListingDetails: current.showListingDetails,
   };
   const saved = await window.poe2.saveSettings(next);
   current = saved.settings;
+  window.applyUiSettings(current);
   fields.hotkey.value = prettyHotkey(current.hotkey);
   fields.hotkey.dataset.accelerator = current.hotkey;
   fields.tradeHotkey.value = prettyHotkey(current.tradeHotkey);
@@ -87,7 +114,7 @@ document.getElementById("refresh").addEventListener("click", async () => {
 document.getElementById("checkClipboard").addEventListener("click", async () => {
   statusText.textContent = "正在用剪貼簿文字查價…";
   await window.poe2.checkClipboard();
-  statusText.textContent = "已送出查價，結果會顯示在游標附近的浮窗。";
+  statusText.textContent = "已送出查價。預設會由右下角的小價告訴你結果。";
 });
 
 document.getElementById("openLog").addEventListener("click", async () => {
@@ -99,7 +126,7 @@ document.getElementById("checkPaste").addEventListener("click", async () => {
   const text = document.getElementById("paste").value;
   statusText.textContent = "正在查價…";
   await window.poe2.checkText(text);
-  statusText.textContent = "已送出查價，結果會顯示在游標附近的浮窗。";
+  statusText.textContent = "已送出查價。預設會由右下角的小價告訴你結果。";
 });
 
 function fillLeagues(leagues, selected) {

@@ -44,6 +44,8 @@ async function load(force) {
   }
 }
 
+window.poe2.getUiSettings().then((settings) => window.applyUiSettings(settings));
+window.poe2.onUiSettings((settings) => window.applyUiSettings(settings));
 refreshBtn.addEventListener("click", () => load(true));
 window.poe2.onCurrencyPanel((panel) => render(panel));
 load(false);

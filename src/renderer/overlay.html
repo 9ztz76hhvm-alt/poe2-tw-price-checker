@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-font="large">
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
@@ -9,23 +9,40 @@
   <body>
     <div id="panel" class="panel">
       <header>
-        <div>
+        <div class="title-wrap">
           <div id="title" class="title">查價</div>
-          <div id="subtitle" class="subtitle">台服市集</div>
         </div>
-        <div class="header-actions">
-          <button id="currency" type="button" class="text-btn" title="通貨比值">比值</button>
-          <button id="close" type="button" aria-label="關閉">×</button>
+        <div class="header-meta">
+          <div id="subtitle" class="subtitle">台服 · 只比對詞綴相同的掛單</div>
+          <div class="header-actions">
+            <button id="currency" type="button" class="text-btn" title="通貨比值">比值</button>
+            <button id="close" type="button" aria-label="關閉">×</button>
+          </div>
         </div>
       </header>
-      <main id="content">
-        <p class="muted">準備中…</p>
-      </main>
-      <footer id="footer" class="footer" hidden>
-        <button class="link" id="open-trade" type="button">在交易站開啟這次搜尋</button>
-        <span class="hint">Esc 關閉 · 改條件會自動重查</span>
-      </footer>
+      <div class="body">
+        <aside id="left" class="left">
+          <section id="filters" class="filters">
+            <p class="muted">查到物品後，詞綴和條件會留在這一欄。</p>
+          </section>
+          <section id="advanced-host" class="advanced-host"></section>
+        </aside>
+        <section class="right">
+          <section id="headline" class="headline" aria-live="polite">
+            <p class="muted">準備中…</p>
+          </section>
+          <section id="results" class="results">
+            <p class="muted">查到的掛單會顯示在這裡。</p>
+          </section>
+          <footer id="footer" class="footer" hidden>
+            <button class="link" id="details-toggle" type="button">點箭頭看賣家和上架時間</button>
+            <span class="hint">Esc 關閉</span>
+            <button class="link" id="open-trade" type="button">在交易站開啟</button>
+          </footer>
+        </section>
+      </div>
     </div>
+    <script src="font.js"></script>
     <script src="overlay.js"></script>
   </body>
 </html>

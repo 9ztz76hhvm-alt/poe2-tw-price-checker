@@ -1,8 +1,12 @@
 const titleEl = document.getElementById("title");
 const subtitleEl = document.getElementById("subtitle");
-const contentEl = document.getElementById("content");
+const headlineEl = document.getElementById("headline");
+const filtersEl = document.getElementById("filters");
+const resultsEl = document.getElementById("results");
+const advancedHost = document.getElementById("advanced-host");
 const footerEl = document.getElementById("footer");
 const openTradeBtn = document.getElementById("open-trade");
+const detailsToggle = document.getElementById("details-toggle");
 const closeBtn = document.getElementById("close");
 const currencyBtn = document.getElementById("currency");
 
@@ -10,118 +14,252 @@ let currentTradeUrl = "";
 let currentResult = null;
 let currentFilters = null;
 let currentSort = { view: "grouped", key: "price", dir: "asc" };
+let currentSettings = { fontSize: "large", showListingDetails: false };
 let searchTimer = 0;
 let searchSeq = 0;
 let advancedOpen = false;
+let expandedRows = new Set();
+let filterSignature = "";
 
 openTradeBtn.addEventListener("click", () => {
   if (currentTradeUrl) window.poe2.openTrade(currentTradeUrl);
+});
+detailsToggle.addEventListener("click", async () => {
+  currentSettings.showListingDetails = !currentSettings.showListingDetails;
+  await window.poe2.setListingDetails(currentSettings.showListingDetails);
+  detailsToggle.textContent = currentSettings.showListingDetails ? "隱藏賣家和上架時間" : "點箭頭看賣家和上架時間";
+  renderListingsOnly();
 });
 closeBtn.addEventListener("click", () => window.poe2.closeOverlay());
 currencyBtn.addEventListener("click", () => window.poe2.openCurrencyPanel());
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") window.poe2.closeOverlay();
+  if ((event.ctrlKey || event.metaKey) && (event.key === "=" || event.key === "+" || event.key === "-" || event.key === "_")) {
+    event.preventDefault();
+    changeFont(event.key === "-" || event.key === "_" ? -1 : 1);
+  }
 });
+window.addEventListener("wheel", (event) => {
+  if (!(event.ctrlKey || event.metaKey)) return;
+  event.preventDefault();
+  changeFont(event.deltaY < 0 ? 1 : -1);
+}, { passive: false });
+
+window.poe2.getUiSettings().then((settings) => applySettings(settings));
+window.poe2.onUiSettings((settings) => applySettings(settings));
 
 window.poe2.onOverlayState((payload) => {
   if (!payload) return;
   if (payload.status === "loading") {
     titleEl.textContent = "查價中";
-    subtitleEl.textContent = "台服市集";
+    subtitleEl.textContent = "台服 · 只比對詞綴相同的掛單";
     footerEl.hidden = true;
     currentTradeUrl = "";
-    contentEl.innerHTML = `<p class="muted">${escapeHtml(payload.message || "查詢中…")}</p>`;
+    headlineEl.innerHTML = `<p class="status-line muted">${escapeHtml(payload.message || "查詢中…")}</p>`;
+    resultsEl.innerHTML = `<div class="skeleton">正在查台服市集，左邊條件欄會留在原位。</div>`;
     return;
   }
   if (payload.status === "error") {
     titleEl.textContent = "查價失敗";
-    subtitleEl.textContent = "台服市集";
+    subtitleEl.textContent = "台服 · 只比對詞綴相同的掛單";
     footerEl.hidden = true;
     currentTradeUrl = "";
-    contentEl.innerHTML = `<p class="error">${escapeHtml(payload.message || "未知錯誤")}</p>`;
+    headlineEl.innerHTML = `<p class="error">${escapeHtml(payload.message || "未知錯誤")}</p>`;
+    resultsEl.innerHTML = `<div class="skeleton">這次沒有掛單可顯示。</div>`;
     return;
   }
   if (payload.status === "result") renderResult(payload.result, payload.searching);
 });
 
+function applySettings(settings) {
+  currentSettings = { ...currentSettings, ...(settings || {}) };
+  window.applyUiSettings(currentSettings);
+  detailsToggle.textContent = currentSettings.showListingDetails ? "隱藏賣家和上架時間" : "點箭頭看賣家和上架時間";
+  if (currentResult) renderListingsOnly();
+}
+
 function renderResult(result, searching) {
+  const resultsScroll = resultsEl.scrollTop;
+  const filtersScroll = filtersEl.scrollTop;
   currentResult = result;
   currentFilters = clone(result.filters);
   currentSort = result.sort || currentSort;
   const item = result.item || {};
-  titleEl.textContent = item.displayName || item.name || "查價結果";
-  subtitleEl.textContent = `${result.league || ""} · ${item.baseType || item.itemClass || ""}`;
-
-  const parts = [];
-  if (searching) {
-    parts.push(`<p class="status-line muted" id="search-status">正在依目前條件重查…</p>`);
-  }
-
-  const currencyItem = item.rarity === "currency";
-  if (currencyItem && result.exchange && result.exchange.length) {
-    const best = result.exchange[0];
-    parts.push(
-      `<div class="price-hero"><div>交易所最低<br><strong>${formatAmount(best.ratio)} ${escapeHtml(best.haveName)}</strong></div><div>物品掛單<br><strong>${result.total}</strong></div></div>`,
-    );
-  } else if (result.groups && result.groups.length) {
-    const first = result.groups[0];
-    parts.push(
-      `<div class="price-hero"><div>本組最低<br><strong>${formatAmount(first.min)} ${escapeHtml(first.currencyName)}</strong></div><div>本組中位<br><strong>${formatAmount(first.median)} ${escapeHtml(first.currencyName)}</strong></div><div>掛單<br><strong>${result.total}</strong></div></div>`,
-    );
-  } else if (result.exchange && result.exchange.length) {
-    const best = result.exchange[0];
-    parts.push(
-      `<div class="price-hero"><div>交易所最低<br><strong>${formatAmount(best.ratio)} ${escapeHtml(best.haveName)}</strong></div><div>物品掛單<br><strong>${result.total}</strong></div></div>`,
-    );
-  } else {
-    parts.push(`<p class="muted">目前沒有符合的標價掛單。總筆數 ${result.total || 0}。</p>`);
-  }
-
-  parts.push(renderListings(result, currentSort));
-
-  if (currencyItem && result.exchange && result.exchange.length) {
-    parts.push('<p class="muted">通貨交易所</p><ul class="notes">');
-    for (const quote of result.exchange.slice(0, 5)) {
-      parts.push(
-        `<li>1 ${escapeHtml(quote.wantName)} ≈ ${formatAmount(quote.ratio)} ${escapeHtml(quote.haveName)}${quote.stock != null ? ` · 存量 ${quote.stock}` : ""}</li>`,
-      );
-    }
-    parts.push("</ul>");
-  }
-
-  parts.push(renderMods(currentFilters));
-  parts.push(renderAdvanced(item, currentFilters, currentSort, result));
-
+  const name = item.displayName || item.name || "查價結果";
+  const base = item.baseType && item.baseType !== name ? ` · ${item.baseType}` : "";
+  titleEl.textContent = `${name}${base}`;
+  subtitleEl.textContent = `台服 · ${result.league || "市集"} · ${result.relaxed ? "已放寬條件" : "只比對詞綴相同的掛單"}`;
+  renderHeadline(result, searching);
+  renderFiltersIfNeeded(item, currentFilters);
+  renderListingsOnly();
+  renderAdvanced(item, currentFilters, currentSort, result);
   currentTradeUrl = result.tradeUrl || "";
   footerEl.hidden = !currentTradeUrl;
-  contentEl.innerHTML = parts.join("");
-  bindFilterEvents();
-  bindSortEvents();
-  bindAdvancedEvents();
+  resultsEl.scrollTop = resultsScroll;
+  filtersEl.scrollTop = filtersScroll;
 }
 
-function renderMods(filters) {
-  if (!filters?.mods?.length) return "";
-  const parts = ['<section class="section"><h2>詞綴</h2>'];
-  parts.push('<p class="hint">已預先勾選並填好範圍。取消或改數字後會自動重查。</p>');
-  filters.mods.forEach((mod, index) => {
-    parts.push(
-      `<div class="mod-row ${mod.unmatched ? "unmatched" : ""}" data-mod-index="${index}" data-mod-enabled="${mod.enabled ? "1" : "0"}">
-        <input type="checkbox" data-mod-enabled-input="${index}" ${mod.enabled ? "checked" : ""} ${mod.unmatched ? "disabled" : ""}/>
-        <span class="kind">${escapeHtml(mod.kindLabel)}</span>
-        <span>${escapeHtml(mod.text)}${mod.unmatched ? "（尚未對上）" : ""}</span>
-        <input type="number" data-mod-min="${index}" value="${mod.min ?? ""}" placeholder="下限" ${mod.unmatched ? "disabled" : ""}/>
-        <input type="number" data-mod-max="${index}" value="${mod.max ?? ""}" placeholder="上限" ${mod.unmatched ? "disabled" : ""}/>
-      </div>`,
-    );
+function renderHeadline(result, searching) {
+  const sell = result.sell || {};
+  const parts = [];
+  parts.push(`<p class="status-line muted" id="search-status">${searching ? "正在依目前條件重查…" : ""}</p>`);
+  const count = sell.comparableCount || result.total || 0;
+  if (sell.source === "none" || sell.noIdentical) {
+    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">市場最低價（詞綴相同 ${count} 筆）</div><div class="big">沒有一模一樣的掛單</div>`);
+    parts.push(`<p class="sell-meta">沒有自動放寬條件。</p></div>`);
+    if (sell.offerRelax) parts.push(`<div class="sell-right"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
+    parts.push(`</div>`);
+  } else {
+    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">市場最低價（詞綴相同 ${count} 筆）</div>`);
+    parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}</div>`);
+    if (sell.otherLows && sell.otherLows.length) {
+      parts.push(`<div class="other-lows">其他通貨最低：${sell.otherLows.map((row) => escapeHtml(row.text)).join(" · ")}</div>`);
+    }
+    parts.push(`</div><div class="sell-right"><div class="label">快速出售建議價</div><div class="suggest-row">`);
+    parts.push(`<strong title="${escapeHtml(sell.rule || "")}">${escapeHtml(sell.suggestedText || "—")}</strong>`);
+    if (sell.copyText) parts.push(`<button type="button" class="copy-btn" id="copy-suggest">複製</button>`);
+    parts.push(`</div></div>`);
+    const extras = [];
+    if (sell.fewListings) extras.push("一模一樣詞綴的掛單很少。");
+    if (result.relaxed && result.relaxChanges && result.relaxChanges.length) {
+      extras.push(`已放寬：${result.relaxChanges.map(escapeHtml).join("；")}`);
+    }
+    if (extras.length || sell.offerRelax) {
+      parts.push(`<div class="sell-extra">`);
+      if (extras.length) parts.push(`<p class="sell-meta">${extras.join(" ")}</p>`);
+      if (sell.offerRelax) parts.push(`<button type="button" class="relax-btn" id="relax">放寬條件</button>`);
+      parts.push(`</div>`);
+    }
+    parts.push(`</div>`);
+  }
+  headlineEl.innerHTML = parts.join("");
+  const copyBtn = document.getElementById("copy-suggest");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      await window.poe2.copyText(sell.copyText);
+      copyBtn.textContent = "已複製";
+    });
+  }
+  const relaxBtn = document.getElementById("relax");
+  if (relaxBtn) {
+    relaxBtn.addEventListener("click", async () => {
+      relaxBtn.disabled = true;
+      const next = await window.poe2.relaxSearch();
+      if (next) renderResult(next, false);
+    });
+  }
+}
+
+function renderFiltersIfNeeded(item, filters) {
+  const signature = JSON.stringify({
+    corrupted: filters.corrupted,
+    sockets: filters.runeSockets,
+    mods: (filters.mods || []).map((mod) => [mod.key, mod.enabled, mod.min, mod.max]),
   });
-  parts.push("</section>");
+  if (signature === filterSignature && filtersEl.querySelector("[data-mod-enabled-input], #corrupted")) return;
+  const active = document.activeElement;
+  const activeKey = active && active.getAttribute ? active.getAttribute("data-mod-enabled-input") || active.id : "";
+  filtersEl.innerHTML = renderMainFilters(item, filters);
+  filterSignature = signature;
+  bindFilterEvents(filtersEl);
+  if (activeKey) {
+    const restore = filtersEl.querySelector(`[data-mod-enabled-input="${activeKey}"]`) || document.getElementById(activeKey);
+    if (restore) restore.focus();
+  }
+}
+
+function renderMainFilters(item, filters) {
+  if (!filters) return "";
+  const parts = ['<h2>詞綴（勾選＝必須有）</h2>'];
+  if (filters.mods && filters.mods.length) {
+    filters.mods.forEach((mod, index) => {
+      const prefix = mod.kind && mod.kind !== "explicit" ? `${mod.kindLabel}：` : "";
+      parts.push(
+        `<div class="mod-row ${mod.unmatched ? "unmatched" : ""}" data-mod-index="${index}" data-mod-enabled="${mod.enabled ? "1" : "0"}">
+          <input type="checkbox" data-mod-enabled-input="${index}" ${mod.enabled ? "checked" : ""} ${mod.unmatched ? "disabled" : ""}/>
+          <span class="mod-text">${escapeHtml(prefix + mod.text)}${mod.unmatched ? "（尚未對上）" : ""}</span>
+          <input type="number" data-mod-min="${index}" value="${mod.min ?? ""}" placeholder="下限" title="下限" ${mod.unmatched ? "disabled" : ""}/>
+          <input type="number" data-mod-max="${index}" value="${mod.max ?? ""}" placeholder="上限" title="上限" ${mod.unmatched ? "disabled" : ""}/>
+        </div>`,
+      );
+    });
+  } else {
+    parts.push('<p class="muted">這件物品沒有可比對的詞綴。</p>');
+  }
+  parts.push('<div class="quick-filters">');
+  parts.push(`<label>汙染
+    <select id="corrupted">
+      <option value="any" ${filters.corrupted === "any" ? "selected" : ""}>不限</option>
+      <option value="true" ${filters.corrupted === "true" ? "selected" : ""}>是</option>
+      <option value="false" ${filters.corrupted === "false" ? "selected" : ""}>否</option>
+    </select>
+  </label>`);
+  const sockets = filters.runeSockets || { enabled: false };
+  const showSockets = item.rarity !== "gem" && item.rarity !== "currency" && !/換界石|引路石/.test(`${item.itemClass || ""} ${item.baseType || ""}`);
+  if (showSockets) {
+    parts.push(`<label><input id="runeSockets-enabled" type="checkbox" ${sockets.enabled ? "checked" : ""}/> 插槽
+      <input id="runeSockets-count" type="number" min="0" value="${sockets.min ?? item.runeSockets ?? 0}"/>
+    </label>`);
+  }
+  parts.push("</div>");
   return parts.join("");
 }
 
+function renderListingsOnly() {
+  if (!currentResult) return;
+  const scroll = resultsEl.scrollTop;
+  resultsEl.innerHTML = renderListings(currentResult, currentSort);
+  bindListingEvents();
+  bindSortEvents();
+  resultsEl.scrollTop = scroll;
+}
+
+function renderListings(result, sort) {
+  const details = currentSettings.showListingDetails;
+  if (sort.view === "unified") {
+    return `<section class="section"><h2>換算後總價</h2>${listingRows(result.listings || [], details)}</section>`;
+  }
+  if (!result.groups || !result.groups.length) {
+    return `<div class="skeleton">目前沒有符合的標價掛單。總筆數 ${result.total || 0}。</div>`;
+  }
+  return result.groups
+    .map(
+      (group) => `<section class="group" data-currency="${escapeHtml(group.currency)}">
+        <p class="group-summary">${escapeHtml(group.currencyName)} <span class="rest">最低 ${formatAmount(group.min)} · 中位 ${formatAmount(group.median)} · ${group.count} 位賣家</span></p>
+        ${listingRows(group.listings || [], details)}
+      </section>`,
+    )
+    .join("");
+}
+
+function listingRows(listings, showDetails) {
+  if (!listings.length) return `<p class="muted">沒有可顯示的掛單</p>`;
+  return listings
+    .map((listing, index) => {
+      const key = `${listing.currency}-${listing.account}-${index}`;
+      const open = showDetails || expandedRows.has(key);
+      const converted =
+        listing.convertedAmount != null
+          ? ` <span class="muted">≈ ${formatAmount(listing.convertedAmount)} ${escapeHtml(listing.convertedCurrencyName || "崇高石")}</span>`
+          : "";
+      return `<div class="listing" data-row="${escapeHtml(key)}">
+        <div>
+          <div class="price">${formatAmount(listing.amount)} ${escapeHtml(listing.currencyName)}${converted}</div>
+          <div class="item-line">${escapeHtml(listing.itemName || "")}${listing.itemLevel ? ` · 物品等級 ${listing.itemLevel}` : ""}</div>
+          <div class="detail" ${open ? "" : "hidden"}>賣家 ${escapeHtml(listing.account || "—")} · 上架 ${escapeHtml(formatAge(listing.indexed) || "—")}</div>
+        </div>
+        <button type="button" class="expand" data-expand="${escapeHtml(key)}" aria-label="展開詳情">${open ? "▾" : "▸"}</button>
+      </div>`;
+    })
+    .join("");
+}
+
 function renderAdvanced(item, filters, sort, result) {
-  if (!filters) return "";
-  const parts = [`<details class="advanced" id="advanced" ${advancedOpen ? "open" : ""}><summary>進階</summary>`];
+  if (!filters) {
+    advancedHost.innerHTML = "";
+    return;
+  }
+  const parts = [`<details class="advanced" id="advanced" ${advancedOpen ? "open" : ""}><summary>進階（品質、物品等級、上架時間…）</summary>`];
   parts.push(
     `<p class="muted">稀有度 ${escapeHtml(item.rarityText || "")}${item.itemLevel ? ` · 物品等級 ${item.itemLevel}` : ""}${item.corrupted ? " · 已汙染" : ""}</p>`,
   );
@@ -154,11 +292,6 @@ function renderAdvanced(item, filters, sort, result) {
     ["class", "同物品種類"],
   ]));
   parts.push(`<label class="check"><input id="rarityEnabled" type="checkbox" ${filters.rarityEnabled ? "checked" : ""}/> 限定稀有度</label>`);
-  parts.push(selectField("corrupted", "汙染", filters.corrupted, [
-    ["any", "不限"],
-    ["true", "已汙染"],
-    ["false", "未汙染"],
-  ]));
   parts.push(rangeField("itemLevel", "物品等級", filters.itemLevel));
   if (item.rarity === "gem" || String(item.itemClass || "").includes("寶石")) {
     parts.push(rangeField("gemLevel", "寶石等級", filters.gemLevel));
@@ -166,7 +299,6 @@ function renderAdvanced(item, filters, sort, result) {
   } else {
     parts.push(rangeField("quality", "品質", filters.quality));
   }
-  if (item.runeSockets) parts.push(rangeField("runeSockets", "符文插槽", filters.runeSockets));
   if (item.waystoneTier || /換界石/.test(`${item.itemClass} ${item.baseType}`)) {
     parts.push(rangeField("waystoneTier", "換界石階級", filters.waystoneTier));
     parts.push(rangeField("mapItemRarity", "物品稀有度", filters.mapItemRarity));
@@ -194,7 +326,9 @@ function renderAdvanced(item, filters, sort, result) {
     parts.push("</section>");
   }
 
-  parts.push(renderSortBar(sort));
+  parts.push(`<section class="section"><h2>掛單排列</h2>
+    <label class="check"><input id="unifiedSort" type="checkbox" ${sort.view === "unified" ? "checked" : ""}/> 改用換算後總價一起排（預設依通貨分組）</label>
+  </section>`);
   if (result.querySummary && result.querySummary.length) {
     parts.push('<ul class="summary">' + result.querySummary.map((line) => `<li>${escapeHtml(line)}</li>`).join("") + "</ul>");
   }
@@ -202,61 +336,24 @@ function renderAdvanced(item, filters, sort, result) {
     parts.push('<ul class="notes">' + result.notes.map((line) => `<li>${escapeHtml(line)}</li>`).join("") + "</ul>");
   }
   parts.push("</details>");
-  return parts.join("");
+  advancedHost.innerHTML = parts.join("");
+  bindFilterEvents(advancedHost);
+  bindAdvancedEvents();
+  bindSortEvents();
 }
 
-function renderSortBar(sort) {
-  return `<section class="section"><h2>掛單排列</h2>
-    <label class="check"><input id="unifiedSort" type="checkbox" ${sort.view === "unified" ? "checked" : ""}/> 改用換算後總價一起排（預設依通貨分組）</label>
-    <p class="hint">點欄位標題可改排序，再點一次改升冪／降冪。會記住這次選擇。</p>
-  </section>`;
+function bindListingEvents() {
+  resultsEl.querySelectorAll("[data-expand]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const key = button.getAttribute("data-expand");
+      if (expandedRows.has(key)) expandedRows.delete(key);
+      else expandedRows.add(key);
+      renderListingsOnly();
+    });
+  });
 }
 
-function renderListings(result, sort) {
-  if (sort.view === "unified") {
-    return `<section class="section"><h2>換算後總價</h2>${listingTable(result.listings || [], sort, true)}</section>`;
-  }
-  if (!result.groups || !result.groups.length) return "";
-  return result.groups
-    .map(
-      (group) => `<section class="group" data-currency="${escapeHtml(group.currency)}">
-        <h3>${escapeHtml(group.currencyName)}</h3>
-        <p class="muted">最低 ${formatAmount(group.min)} · 中位 ${formatAmount(group.median)} · 賣家 ${group.count}</p>
-        ${listingTable(group.listings || [], sort, false)}
-      </section>`,
-    )
-    .join("");
-}
-
-function listingTable(listings, sort, showCurrency) {
-  const arrow = (key) => (sort.key === key ? (sort.dir === "desc" ? " ↓" : " ↑") : "");
-  const rows = listings
-    .map((listing) => {
-      const converted =
-        listing.convertedAmount != null
-          ? ` <span class="muted">≈ ${formatAmount(listing.convertedAmount)} ${escapeHtml(listing.convertedCurrencyName || "崇高石")}</span>`
-          : "";
-      return `<tr>
-        <td>${formatAmount(listing.amount)} ${escapeHtml(listing.currencyName)}${converted}</td>
-        <td>${escapeHtml(listing.itemName || "")}${listing.itemLevel ? ` · ${listing.itemLevel}` : ""}</td>
-        <td>${escapeHtml(listing.account || "")}</td>
-        <td>${escapeHtml(formatAge(listing.indexed))}</td>
-      </tr>`;
-    })
-    .join("");
-  return `<table>
-    <thead><tr>
-      <th class="sortable" data-sort="price">價格${arrow("price")}${sort.key === "value" ? "／換算" + arrow("value") : ""}</th>
-      <th class="sortable" data-sort="itemLevel">物品等級${arrow("itemLevel")}</th>
-      <th class="sortable" data-sort="seller">賣家${arrow("seller")}</th>
-      <th class="sortable" data-sort="age">上架時間${arrow("age")}</th>
-    </tr></thead>
-    <tbody>${rows || `<tr><td colspan="4" class="muted">沒有可顯示的掛單</td></tr>`}</tbody>
-  </table>`;
-}
-
-function bindFilterEvents() {
-  const root = contentEl;
+function bindFilterEvents(root) {
   root.querySelectorAll("input, select").forEach((el) => {
     el.addEventListener("change", onFilterChanged);
     if (el.matches('input[type="number"]')) el.addEventListener("input", onFilterChanged);
@@ -273,28 +370,21 @@ function bindAdvancedEvents() {
 
 function bindSortEvents() {
   const unified = document.getElementById("unifiedSort");
-  if (unified) {
+  if (unified && !unified.dataset.bound) {
+    unified.dataset.bound = "1";
     unified.addEventListener("change", () => {
-      const next = {
+      applySort({
         view: unified.checked ? "unified" : "grouped",
         key: unified.checked ? "value" : "price",
         dir: "asc",
-      };
-      applySort(next);
+      });
     });
   }
-  contentEl.querySelectorAll("th.sortable").forEach((th) => {
-    th.addEventListener("click", () => {
-      const key = th.getAttribute("data-sort");
-      const nextKey = currentSort.view === "unified" && key === "price" ? "value" : key;
-      const dir = currentSort.key === nextKey && currentSort.dir === "asc" ? "desc" : "asc";
-      applySort({ view: currentSort.view, key: nextKey, dir });
-    });
-  });
 }
 
 function onFilterChanged() {
   currentFilters = readFiltersFromDom();
+  filterSignature = "";
   scheduleResearch();
 }
 
@@ -305,9 +395,19 @@ function readFiltersFromDom() {
   filters.collapse = checked("collapse");
   filters.baseMode = valueOf("baseMode") || "base";
   filters.rarityEnabled = checked("rarityEnabled");
-  filters.corrupted = valueOf("corrupted") || "any";
+  filters.corrupted = valueOf("corrupted") || filters.corrupted || "any";
   filters.pseudoMode = checked("pseudoMode");
-  for (const key of ["itemLevel", "quality", "runeSockets", "gemLevel", "gemQuality", "waystoneTier", "mapItemRarity", "mapPackSize", "mapMonsterRarity", "mapDropChance", "mapMagicMonsters"]) {
+  const socketEnabled = document.getElementById("runeSockets-enabled");
+  const socketCount = document.getElementById("runeSockets-count");
+  if (socketEnabled || socketCount) {
+    const count = socketCount ? numberOrUndef(socketCount.value) : filters.runeSockets?.min;
+    filters.runeSockets = {
+      enabled: socketEnabled ? socketEnabled.checked : Boolean(filters.runeSockets?.enabled),
+      min: count,
+      max: count,
+    };
+  }
+  for (const key of ["itemLevel", "quality", "gemLevel", "gemQuality", "waystoneTier", "mapItemRarity", "mapPackSize", "mapMonsterRarity", "mapDropChance", "mapMagicMonsters"]) {
     if (filters[key]) filters[key] = readRange(key, filters[key]);
   }
   (filters.mods || []).forEach((mod, index) => {
@@ -345,27 +445,19 @@ function readRange(key, current) {
   };
 }
 
-function ensureSearchStatus() {
-  let status = document.getElementById("search-status");
-  if (!status) {
-    status = document.createElement("p");
-    status.id = "search-status";
-    status.className = "status-line muted";
-    contentEl.prepend(status);
-  }
-  return status;
-}
-
 function scheduleResearch() {
   clearTimeout(searchTimer);
-  ensureSearchStatus().textContent = "條件已改，稍候重查…";
+  const status = document.getElementById("search-status");
+  if (status) status.textContent = "條件已改，稍候重查…";
+  resultsEl.innerHTML = `<div class="skeleton">正在依目前條件重查，左邊條件欄會留在原位。</div>`;
   searchTimer = setTimeout(() => {
     const seq = ++searchSeq;
     window.poe2.research(currentFilters).then((result) => {
       if (seq !== searchSeq || !result) return;
       renderResult(result, false);
     }).catch((error) => {
-      ensureSearchStatus().textContent = error && error.message ? error.message : "重查失敗";
+      const line = document.getElementById("search-status");
+      if (line) line.textContent = error && error.message ? error.message : "重查失敗";
     });
   }, 500);
 }
@@ -374,6 +466,12 @@ async function applySort(next) {
   currentSort = next;
   const result = await window.poe2.setSort(next);
   if (result) renderResult(result, false);
+}
+
+async function changeFont(delta) {
+  const next = window.stepFontSize(currentSettings.fontSize, delta);
+  const saved = await window.poe2.setFontSize(next);
+  applySettings(saved);
 }
 
 function selectField(id, label, value, options) {
@@ -425,3 +523,10 @@ function escapeHtml(value) {
 function clone(value) {
   return JSON.parse(JSON.stringify(value || {}));
 }
+
+window.measureFilterAnchor = function measureFilterAnchor() {
+  const box = document.querySelector("[data-mod-enabled-input]");
+  if (!box) return null;
+  const rect = box.getBoundingClientRect();
+  return { x: rect.x, y: rect.y, top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+};

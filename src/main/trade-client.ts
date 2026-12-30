@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { COMMON_CURRENCY_IDS, TRADE_HOST, USER_AGENT } from "../shared/defaults";
 import { buildCatalog } from "../shared/catalog";
 import { buildCurrencyPanel, emptyCurrencyPanel } from "../shared/currency";
-import { defaultSearchFilters, relaxFilters } from "../shared/filters";
+import { defaultSearchFilters } from "../shared/filters";
 import { parseItemText } from "../shared/parser";
-import { buildTradeQuery, currencyIdForItem, relaxQuery, tradeSearchUrl } from "../shared/query";
+import { buildTradeQuery, currencyIdForItem, tradeSearchUrl } from "../shared/query";
+import { buildSellSummary, shouldOfferRelax } from "../shared/sell";
 import { groupAndSortListings } from "../shared/sort";
 import { listingsFromFetch, quotesFromExchange } from "../shared/prices";
 import { RateLimiter } from "../shared/rate-limit";
@@ -88,7 +89,11 @@ export class TradeClient {
     this.applyBundle(bundle);
   }
 
-  async checkClipboardText(text: string, filters?: SearchFilters, options?: { relax?: boolean }): Promise<PriceCheckResult> {
+  async checkClipboardText(
+    text: string,
+    filters?: SearchFilters,
+    options?: { relaxed?: boolean; relaxChanges?: string[] },
+  ): Promise<PriceCheckResult> {
     await this.ensureData();
     const catalog = this.getCatalog();
     const settings = this.getSettings();
@@ -97,21 +102,15 @@ export class TradeClient {
     const league = settings.league || this.leagues[0]?.id || "標準模式";
     const sort = currentSort(settings);
     let activeFilters = filters || defaultSearchFilters(item, settings);
+    const relaxed = Boolean(options?.relaxed);
+    const relaxChanges = options?.relaxChanges ? [...options.relaxChanges] : [];
+    const unmatchedMods = item.mods.filter((mod) => mod.unmatched || !mod.statId).map((mod) => mod.text);
 
     const currencyId = currencyIdForItem(item, catalog);
     const exchange = currencyId ? await this.lookupExchange(league, currencyId) : [];
 
     let built = buildTradeQuery(item, catalog, settings, activeFilters);
     let search = await this.search(league, built.body);
-    let relaxed = false;
-    const allowRelax = options?.relax !== false && !filters;
-    if ((search.total || 0) === 0 && built.usedStats.length > 0 && allowRelax) {
-      built = relaxQuery(built);
-      activeFilters = relaxFilters(activeFilters);
-      search = await this.search(league, built.body);
-      relaxed = true;
-      notes.push("原本的詞綴條件沒有掛單，已改查同基底。");
-    }
     if ((search.total || 0) === 0 && currencyId && activeFilters.status === "securable") {
       activeFilters = { ...activeFilters, status: "available" };
       const fallback = buildTradeQuery(item, catalog, settings, activeFilters);
@@ -136,7 +135,32 @@ export class TradeClient {
     if (item.rarity === "currency" && exchange.length) {
       notes.push("通貨以交易所報價為準。物品掛單可能是整組標價，不能直接當成單顆價格。");
     }
+    if (unmatchedMods.length) {
+      notes.push(`有 ${unmatchedMods.length} 條詞綴還沒對上交易站，這次沒辦法要求它們完全相同。`);
+    }
+    if (relaxed && relaxChanges.length) {
+      notes.push(`已放寬：${relaxChanges.join("；")}`);
+    } else if (shouldOfferRelax(search.total || 0, built.usedStats.length, relaxed)) {
+      notes.push(
+        (search.total || 0) === 0
+          ? "市場上沒有一模一樣詞綴的掛單。沒有自動放寬條件。"
+          : `一模一樣詞綴的掛單很少，只有 ${search.total} 筆。沒有自動放寬條件。`,
+      );
+    } else {
+      notes.push("這次只計算同基底、詞綴也接近的掛單。");
+    }
     notes.push("掛單預設依通貨分組，各組內由低到高。換算崇高石僅供對照。");
+
+    const sell = buildSellSummary({
+      total: search.total || 0,
+      listings: arranged.listings,
+      groups: arranged.groups,
+      exchange,
+      itemIsCurrency: item.rarity === "currency",
+      relaxed,
+      usedStatCount: built.usedStats.length,
+      panel: currencyPanel,
+    });
 
     return {
       ok: true,
@@ -150,11 +174,14 @@ export class TradeClient {
       exchange,
       querySummary: built.summary,
       relaxed,
+      relaxChanges,
+      unmatchedMods,
       notes,
       filters: activeFilters,
       sort,
       currencyPanel,
       usedStatCount: built.usedStats.length,
+      sell,
     };
   }
 

@@ -1,0 +1,136 @@
+:root {
+  color-scheme: dark;
+  --font: 20px;
+  --ink: #3a2a22;
+  --muted: #7a6558;
+  --hot: #e24b2d;
+  --good: #2f8a45;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  font-size: var(--font);
+  color: var(--ink);
+  user-select: none;
+}
+
+.stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 8px;
+}
+
+.pet {
+  width: 156px;
+  height: 228px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.art { width: 100%; height: 100%; display: none; overflow: visible; object-fit: contain; object-position: bottom center; }
+.stage[data-skin="girl"].idle .pose-idle,
+.stage[data-skin="girl"].thinking .pose-thinking,
+.stage[data-skin="girl"].happy .pose-happy,
+.stage[data-skin="girl"].sorry .pose-sorry,
+.stage[data-skin="robot"] .robot { display: block; }
+
+.bubble {
+  position: relative;
+  max-width: 460px;
+  min-width: 270px;
+  background: #fffaf3;
+  border: 1px solid #eadfce;
+  border-radius: 22px;
+  padding: 16px 18px 14px;
+  box-shadow: 0 10px 28px rgba(40, 24, 12, 0.22);
+  cursor: pointer;
+  color: var(--ink);
+}
+.bubble .tail {
+  position: absolute;
+  right: -7px;
+  bottom: 34px;
+  width: 16px;
+  height: 16px;
+  background: #fffaf3;
+  border-right: 1px solid #eadfce;
+  border-bottom: 1px solid #eadfce;
+  transform: rotate(-45deg);
+}
+.speech { line-height: 1.45; }
+.speech .lead { margin: 0 0 8px; }
+.speech .price-line { margin: 0 0 8px; }
+.speech .num {
+  color: var(--hot);
+  font-weight: 800;
+  font-size: calc(var(--font) * 1.55);
+}
+.speech .num.good { color: var(--good); font-size: calc(var(--font) * 1.25); }
+.speech .hint {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: calc(var(--font) * 0.88);
+}
+.speech .copy-inline, .actions button, .actions a {
+  font: inherit;
+  font-size: calc(var(--font) * 0.82);
+  color: #f4fff2;
+  background: #3f8f4a;
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 10px;
+  cursor: pointer;
+  text-decoration: none;
+  font-weight: 700;
+}
+.actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.actions button[data-open], .actions button[data-relax], .actions button[data-install], .actions button[data-download] {
+  color: #5b3ea8;
+  background: #f3e9ff;
+}
+
+.idle-eyes, .think-eyes, .happy-eyes, .sorry-eyes { display: none; }
+.stage[data-skin="robot"].idle .idle-eyes,
+.stage[data-skin="robot"].thinking .think-eyes,
+.stage[data-skin="robot"].happy .happy-eyes,
+.stage[data-skin="robot"].sorry .sorry-eyes { display: block; }
+
+.stage.idle .pet { animation: bob 3.2s ease-in-out infinite; }
+.stage.thinking .pet { animation: thinkbob 1.8s ease-in-out infinite; }
+.stage.happy .pet { animation: pop .45s ease; }
+.stage.sorry .pet { animation: sorrybob 2.4s ease-in-out infinite; }
+.stage.idle .pose-idle { animation: blinkish 4.8s ease-in-out infinite; }
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes thinkbob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-2deg); }
+}
+@keyframes sorrybob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(2px); }
+}
+@keyframes blinkish {
+  0%, 90%, 100% { filter: brightness(1); }
+  94% { filter: brightness(0.92); }
+}
+@keyframes pop {
+  0% { transform: translateY(8px) scale(.96); }
+  100% { transform: translateY(0) scale(1); }
+}

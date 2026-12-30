@@ -22,7 +22,17 @@ export const KIND_LABELS: Record<ModKind, string> = {
   unknown: "其他",
 };
 
-const DEFAULT_ON_KINDS = new Set<ModKind>(["explicit", "rune", "crafted", "fractured", "desecrated", "sanctum", "unknown"]);
+const DEFAULT_ON_KINDS = new Set<ModKind>([
+  "explicit",
+  "implicit",
+  "enchant",
+  "rune",
+  "crafted",
+  "fractured",
+  "desecrated",
+  "sanctum",
+  "unknown",
+]);
 
 const CLASS_CATEGORY: Array<[RegExp, string]> = [
   [/戒指/, "accessory.ring"],
@@ -120,15 +130,15 @@ export function defaultSearchFilters(
 ): SearchFilters {
   const waystone = isWaystone(item);
   const gem = isGem(item);
-  const rareLike =
+  const matchMods =
     settings.includeRareStats &&
-    (item.rarity === "rare" || item.rarity === "magic") &&
     item.identified &&
-    !waystone;
+    item.rarity !== "gem" &&
+    item.rarity !== "currency";
 
   const mods: ModFilter[] = item.mods.map((mod, index) => {
     const range = defaultModRange(mod, settings.statTolerance);
-    const enabled = Boolean(rareLike && mod.statId && DEFAULT_ON_KINDS.has(mod.kind));
+    const enabled = Boolean(matchMods && mod.statId && DEFAULT_ON_KINDS.has(mod.kind));
     return {
       key: `${mod.kind}-${index}-${mod.statId || "none"}`,
       text: mod.text,
@@ -151,11 +161,11 @@ export function defaultSearchFilters(
     baseMode: "base",
     rarityEnabled: true,
     itemLevel: emptyRange(item.itemLevel, false),
-    quality: emptyRange(item.quality, Boolean(gem && item.quality)),
-    runeSockets: emptyRange(item.runeSockets || undefined, false),
-    corrupted: item.corrupted ? "true" : "any",
+    quality: emptyRange(item.quality, false),
+    runeSockets: socketRange(item),
+    corrupted: item.corrupted ? "true" : "false",
     gemLevel: emptyRange(item.gemLevel, Boolean(gem && item.gemLevel)),
-    gemQuality: emptyRange(item.quality, Boolean(gem && item.quality)),
+    gemQuality: emptyRange(item.quality, Boolean(gem && item.quality != null)),
     waystoneTier: item.waystoneTier
       ? { enabled: true, min: item.waystoneTier, max: item.waystoneTier }
       : { enabled: false },
@@ -177,6 +187,20 @@ export function relaxFilters(filters: SearchFilters): SearchFilters {
     pseudos: filters.pseudos.map((row) => ({ ...row, enabled: false })),
     pseudoMode: false,
   };
+}
+
+export function enabledModTexts(filters: SearchFilters): string[] {
+  return filters.mods.filter((mod) => mod.enabled).map((mod) => mod.text);
+}
+
+function socketRange(item: ParsedItem): RangeFilter {
+  if (!showsSocketFilter(item)) return { enabled: false };
+  return { enabled: true, min: item.runeSockets, max: item.runeSockets };
+}
+
+export function showsSocketFilter(item: ParsedItem): boolean {
+  if (isGem(item) || isWaystone(item) || item.rarity === "currency") return false;
+  return Boolean(item.sockets) || item.runeSockets > 0 || isEquipment(item);
 }
 
 export function computePseudos(item: ParsedItem, tolerance: number): PseudoFilter[] {

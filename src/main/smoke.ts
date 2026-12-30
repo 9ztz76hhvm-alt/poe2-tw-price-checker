@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard, globalShortcut } from "electron";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { looksLikeItemText } from "../shared/parser";
-import type { PriceCheckResult, SearchFilters } from "../shared/types";
+import type { AppSettings, PriceCheckResult, SearchFilters } from "../shared/types";
 import { logLine } from "./log";
 import { getForegroundWindowInfo, isCurrentProcessElevated, sendCopyChord } from "./windows-input";
 import { wasSandboxDisabledForElevation } from "./windows-sandbox";
@@ -49,18 +49,22 @@ export interface SmokeContext {
   hotkeyOk: boolean;
   hotkey: string;
   getOverlay: () => BrowserWindow | null;
+  getMascot: () => BrowserWindow | null;
   getLastResult: () => PriceCheckResult | null;
   getLastError: () => string;
   getLastOverlayPayload: () => unknown;
+  getLastMascotPayload: () => unknown;
   runPriceCheck: (explicitText?: string) => Promise<PriceCheckResult | null>;
   checkClipboardText: () => Promise<void>;
   ensureData: () => Promise<void>;
+  openFullOverlay: () => void;
   researchFilters: (filters: SearchFilters) => Promise<PriceCheckResult | null>;
   openTradeSearch: (text?: string) => Promise<string>;
   getLastTradeUrl: () => string;
   getTradeHotkey: () => string;
   tradeHotkeyRegistered: boolean;
   getCurrencyPanel: () => Promise<{ rates?: unknown[]; source?: string; league?: string }>;
+  getSettings: () => AppSettings;
 }
 
 interface SmokeReport {
@@ -69,7 +73,13 @@ interface SmokeReport {
   hotkeyRegistered: boolean;
   hotkey: string;
   overlayCreated: boolean;
+  mascotCreated: boolean;
+  mascotShowingResult: boolean;
   clipboardCheckOk: boolean;
+  layoutStableOk: boolean;
+  windowStableOk: boolean;
+  strictModsOk: boolean;
+  noSilentRelaxOk: boolean;
   copyPathOk: boolean;
   copySkipped: boolean;
   tradeOk: boolean;
@@ -105,6 +115,20 @@ function overlayShowingResult(ctx: SmokeContext): boolean {
   const overlay = ctx.getOverlay();
   const payload = ctx.getLastOverlayPayload() as { status?: string } | null;
   return Boolean(overlay && !overlay.isDestroyed() && overlay.isVisible() && payload?.status === "result");
+}
+
+function mascotShowingResult(ctx: SmokeContext): boolean {
+  const mascot = ctx.getMascot();
+  const payload = ctx.getLastMascotPayload() as { mood?: string } | null;
+  return Boolean(mascot && !mascot.isDestroyed() && mascot.isVisible() && (payload?.mood === "happy" || payload?.mood === "sorry"));
+}
+
+async function measureLayout(ctx: SmokeContext) {
+  const overlay = ctx.getOverlay();
+  if (!overlay || overlay.isDestroyed()) return null;
+  const bounds = overlay.getBounds();
+  const anchor = await overlay.webContents.executeJavaScript("window.measureFilterAnchor && window.measureFilterAnchor()");
+  return { bounds, anchor };
 }
 
 async function createDummyGameWindow(): Promise<BrowserWindow> {
@@ -180,7 +204,13 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     hotkeyRegistered: ctx.hotkeyOk && globalShortcut.isRegistered(ctx.hotkey),
     hotkey: ctx.hotkey,
     overlayCreated: Boolean(ctx.getOverlay() && !ctx.getOverlay()?.isDestroyed()),
+    mascotCreated: Boolean(ctx.getMascot() && !ctx.getMascot()?.isDestroyed()),
+    mascotShowingResult: false,
     clipboardCheckOk: false,
+    layoutStableOk: false,
+    windowStableOk: false,
+    strictModsOk: false,
+    noSilentRelaxOk: false,
     copyPathOk: false,
     copySkipped: process.platform !== "win32",
     tradeOk: false,
@@ -218,9 +248,19 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     clipboard.writeText(SAMPLE_ITEM);
     await ctx.checkClipboardText();
     const clipboardResult = ctx.getLastResult();
-    report.clipboardCheckOk = Boolean(clipboardResult?.ok && overlayShowingResult(ctx));
+    report.mascotShowingResult = mascotShowingResult(ctx);
+    ctx.openFullOverlay();
+    await delay(300);
+    report.clipboardCheckOk = Boolean(clipboardResult?.ok && (report.mascotShowingResult || overlayShowingResult(ctx)) && overlayShowingResult(ctx));
+    if (!report.mascotShowingResult) {
+      report.errors.push(ctx.getLastError() || "剪貼簿查價沒有讓小價顯示結果");
+    }
     if (!report.clipboardCheckOk) {
-      report.errors.push(ctx.getLastError() || "剪貼簿查價沒有顯示結果浮窗");
+      report.errors.push(ctx.getLastError() || "點開完整浮窗後沒有顯示結果");
+    }
+    report.noSilentRelaxOk = clipboardResult?.relaxed === false;
+    if (!report.noSilentRelaxOk) {
+      report.errors.push("查價結果被自動放寬了");
     }
 
     if (process.platform === "win32") {
@@ -239,6 +279,8 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
           const foreground = await getForegroundWindowInfo();
           report.foregroundTitle = foreground.title;
           const result = await ctx.runPriceCheck();
+          ctx.openFullOverlay();
+          await delay(300);
           report.copyPathOk = Boolean(copied && result?.ok && overlayShowingResult(ctx));
           if (!report.copyPathOk) {
             report.errors.push(ctx.getLastError() || "熱鍵同一條查價路徑沒有完成");
@@ -251,18 +293,65 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
 
     clipboard.writeText(RARE_RING);
     await ctx.checkClipboardText();
+    ctx.openFullOverlay();
+    await delay(400);
     const rareResult = ctx.getLastResult();
     const enabled = rareResult?.filters.mods.find((mod) => mod.enabled);
+    report.strictModsOk = Boolean(
+      rareResult?.filters.mods.some((mod) => mod.kind === "implicit" && mod.enabled) &&
+        rareResult.filters.corrupted === "false" &&
+        rareResult.filters.quality.enabled === false &&
+        rareResult.filters.runeSockets.enabled === true &&
+        rareResult.relaxed === false,
+    );
+    if (!report.strictModsOk) {
+      report.errors.push("稀有戒指沒有用相同詞綴、汙染與插槽的預設條件");
+    }
     if (!rareResult?.ok || !enabled) {
       report.errors.push(ctx.getLastError() || "稀有戒指查價沒有可切換的詞綴");
     } else {
       const before = rareResult.usedStatCount;
-      const nextFilters = {
-        ...rareResult.filters,
-        mods: rareResult.filters.mods.map((mod) => (mod.key === enabled.key ? { ...mod, enabled: false } : mod)),
-      };
-      const toggled = await ctx.researchFilters(nextFilters);
+      const beforeLayout = await measureLayout(ctx);
+      const overlay = ctx.getOverlay();
+      await overlay?.webContents.executeJavaScript(`
+        (() => {
+          const box = document.querySelector('[data-mod-enabled-input="${rareResult.filters.mods.findIndex((mod) => mod.key === enabled.key)}"]');
+          if (box) box.click();
+          return Boolean(box);
+        })()
+      `);
+      await delay(900);
+      const started = Date.now();
+      while (Date.now() - started < 20000) {
+        const latest = ctx.getLastResult();
+        if (latest && latest.usedStatCount < before) break;
+        await delay(200);
+      }
+      const afterLayout = await measureLayout(ctx);
+      const toggled = ctx.getLastResult();
       report.filterToggleOk = Boolean(toggled?.ok && toggled.usedStatCount < before);
+      const beforeAnchor = beforeLayout?.anchor as { top?: number; left?: number } | null;
+      const afterAnchor = afterLayout?.anchor as { top?: number; left?: number } | null;
+      report.layoutStableOk = Boolean(
+        beforeAnchor &&
+          afterAnchor &&
+          Math.abs((beforeAnchor.top || 0) - (afterAnchor.top || 0)) <= 2 &&
+          Math.abs((beforeAnchor.left || 0) - (afterAnchor.left || 0)) <= 2,
+      );
+      report.windowStableOk = Boolean(
+        beforeLayout &&
+          afterLayout &&
+          beforeLayout.bounds.x === afterLayout.bounds.x &&
+          beforeLayout.bounds.y === afterLayout.bounds.y &&
+          beforeLayout.bounds.width === afterLayout.bounds.width &&
+          beforeLayout.bounds.height === afterLayout.bounds.height,
+      );
+      if (!report.layoutStableOk) {
+        report.errors.push("切換詞綴後勾選框位置跑掉了");
+      }
+      if (!report.windowStableOk) {
+        report.errors.push("切換詞綴後浮窗位置或大小改變了");
+      }
       if (!report.filterToggleOk) {
         report.errors.push("切換詞綴後沒有重新查詢");
       }
@@ -288,9 +377,9 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     if (!report.tradeHomeOk) {
       report.errors.push(`沒有物品時沒有打開台服搜尋頁：${home} / ${junk}`);
     }
-    report.tradeOverlaySkipped = !ctx.getOverlay()?.isVisible();
+    report.tradeOverlaySkipped = !ctx.getOverlay()?.isVisible() && !ctx.getMascot()?.isVisible();
     if (!report.tradeOverlaySkipped) {
-      report.errors.push("開啟交易站熱鍵後浮窗仍顯示");
+      report.errors.push("開啟交易站熱鍵後浮窗或小價仍顯示");
     }
 
     try {
@@ -319,6 +408,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.tradeUrl = result?.tradeUrl || ctx.getLastTradeUrl();
     report.itemName = result?.item.displayName || result?.item.name || "";
     report.overlayCreated = Boolean(ctx.getOverlay() && !ctx.getOverlay()?.isDestroyed());
+    report.mascotCreated = Boolean(ctx.getMascot() && !ctx.getMascot()?.isDestroyed());
     report.taiwanOnlyOk = [report.tradeUrl, opened, home, junk].every((url) => !url || url.startsWith("https://pathofexile.tw/"));
     if (!report.tradeOk) {
       report.errors.push(ctx.getLastError() || "台服交易查詢沒有回傳結果");
@@ -337,9 +427,15 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.started &&
     report.hotkeyRegistered &&
     report.overlayCreated &&
+    report.mascotCreated &&
+    report.mascotShowingResult &&
     report.clipboardCheckOk &&
     report.tradeOk &&
     report.filterToggleOk &&
+    report.layoutStableOk &&
+    report.windowStableOk &&
+    report.strictModsOk &&
+    report.noSilentRelaxOk &&
     report.groupedSortOk &&
     report.tradeHotkeyRegistered &&
     report.tradeOpenOk &&

@@ -25,7 +25,7 @@ const baseFilters = defaultSearchFilters(rareItem, settings);
 const enabled = baseFilters.mods.find((mod) => mod.enabled);
 assert(enabled, "rare bow has no enabled mod");
 
-const first = await client.checkClipboardText(rareText, baseFilters, { relax: false });
+const first = await client.checkClipboardText(rareText, baseFilters);
 console.log("rare default total", first.total, "stats", first.usedStatCount, "relaxed", first.relaxed, "groups", first.groups.map((g) => g.currency));
 assert(first.ok, "rare default search failed");
 assert(first.usedStatCount > 0, "default rare search did not apply mod filters");

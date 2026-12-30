@@ -31,22 +31,33 @@ function statIds(built: ReturnType<typeof buildTradeQuery>) {
 }
 
 describe("各類詞綴解析與預設篩選", () => {
-  it("固定詞綴會解析出來，但稀有裝預設不拿去查", () => {
+  it("固定詞綴會解析出來，稀有裝預設也要一起查", () => {
     const item = itemFrom(readFileSync(join(fixtureDir, "rare-ring.txt"), "utf8"));
     const implicit = item.mods.find((mod) => mod.kind === "implicit");
     expect(implicit?.statId).toBe("implicit.stat_3917489142");
     const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
-    expect(filters.mods.find((mod) => mod.kind === "implicit")?.enabled).toBe(false);
-    expect(statIds(buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters)).some((id) => id.startsWith("implicit."))).toBe(false);
+    expect(filters.mods.find((mod) => mod.kind === "implicit")?.enabled).toBe(true);
+    expect(statIds(buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters)).some((id) => id.startsWith("implicit."))).toBe(true);
   });
 
-  it("隨機詞綴預設啟用並帶下限", () => {
+  it("隨機詞綴預設啟用並帶接近原值的下限", () => {
     const { filters, built } = queryOf(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
     const life = filters.mods.find((mod) => mod.text.includes("最大生命"));
     expect(life?.kind).toBe("explicit");
     expect(life?.enabled).toBe(true);
-    expect(life?.min).toBe(36);
+    expect(life?.min).toBe(40.5);
     expect(statIds(built)).toContain("explicit.stat_3299347043");
+  });
+
+  it("汙染與插槽預設對上物品，裝備品質預設不拿去查", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    expect(filters.corrupted).toBe("false");
+    expect(filters.runeSockets.enabled).toBe(true);
+    expect(filters.runeSockets.min).toBe(2);
+    expect(filters.runeSockets.max).toBe(2);
+    expect(filters.quality.enabled).toBe(false);
+    expect(filters.pseudoMode).toBe(false);
   });
 
   it("增幅詞綴對到 rune 並預設啟用", () => {
@@ -76,9 +87,9 @@ ${line}
     expect(item.mods[0]?.statId).toBe(statId);
     const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
     const row = filters.mods[0];
-    expect(row.enabled).toBe(kind !== "enchant");
+    expect(row.enabled).toBe(true);
     const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
-    expect(statIds(built).includes(statId)).toBe(kind !== "enchant");
+    expect(statIds(built).includes(statId)).toBe(true);
   });
 
   it("取消單一詞綴後查詢不再包含該條件", () => {
@@ -193,15 +204,23 @@ describe("物品條件開關", () => {
     expect(query.filters.trade_filters.filters.collapse).toEqual({ option: "true" });
   });
 
-  it("傳奇預設不帶詞綴，但每條仍可勾選", () => {
+  it("傳奇預設也要求已對上的詞綴，取消後就不再查那一條", () => {
     const item = itemFrom(readFileSync(join(fixtureDir, "unique-ring.txt"), "utf8"));
     const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
     expect(filters.mods.length).toBeGreaterThan(0);
-    expect(filters.mods.every((mod) => !mod.enabled)).toBe(true);
+    expect(filters.mods.filter((mod) => mod.statId).every((mod) => mod.enabled)).toBe(true);
     const matched = filters.mods.find((mod) => mod.statId);
     expect(matched).toBeTruthy();
-    matched!.enabled = true;
+    matched!.enabled = false;
     const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
-    expect(built.usedStats.length).toBeGreaterThan(0);
+    expect(statIds(built)).not.toContain(matched!.statId);
+  });
+
+  it("寶石預設帶等級與品質，裝備品質仍保持關閉", () => {
+    const gem = defaultSearchFilters(itemFrom(readFileSync(join(fixtureDir, "gem.txt"), "utf8")), DEFAULT_SETTINGS);
+    expect(gem.gemLevel.enabled).toBe(true);
+    expect(gem.gemQuality.enabled).toBe(true);
+    const bow = defaultSearchFilters(itemFrom(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8")), DEFAULT_SETTINGS);
+    expect(bow.quality.enabled).toBe(false);
   });
 });

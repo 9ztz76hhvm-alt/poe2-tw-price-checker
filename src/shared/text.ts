@@ -83,7 +83,8 @@ export function signatureOf(text: string): string {
     .replace(/^[+＋]/, "")
     .replace(/[+-]?\d+(?:\.\d+)?/g, "#")
     .replace(/＃/g, "#")
-    .replace(/\+#/g, "#");
+    .replace(/\+#/g, "#")
+    .replace(/一個/g, "一名");
 }
 
 export function signatureKeys(text: string): string[] {

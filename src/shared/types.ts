@@ -36,6 +36,11 @@ export type CorruptedMode = "any" | "true" | "false";
 export type SortKey = "price" | "itemLevel" | "seller" | "age" | "value";
 export type SortDir = "asc" | "desc";
 export type ListingView = "grouped" | "unified";
+export type FontSize = "small" | "medium" | "large" | "xlarge";
+export type PriceView = "mascot" | "overlay";
+export type MascotSkin = "girl" | "robot";
+export type MascotSize = "small" | "medium" | "large";
+export type MascotPosition = "bottom-right" | "bottom-left" | "top-right" | "top-left";
 
 export interface ParsedMod {
   text: string;
@@ -240,6 +245,33 @@ export interface SortPreference {
   dir: SortDir;
 }
 
+export interface SellPriceLine {
+  currency: string;
+  currencyName: string;
+  amount: number;
+  text: string;
+}
+
+export interface SellSummary {
+  source: "listings" | "exchange" | "none";
+  comparableCount: number;
+  fewListings: boolean;
+  noIdentical: boolean;
+  offerRelax: boolean;
+  headlineCurrency: string;
+  headlineCurrencyName: string;
+  lowestAmount: number | null;
+  lowestText: string;
+  otherLows: SellPriceLine[];
+  suggestedAmount: number | null;
+  suggestedText: string;
+  copyText: string;
+  ignoredOutliers: number;
+  relaxed: boolean;
+  rule: string;
+  speech: string;
+}
+
 export interface PriceCheckResult {
   ok: boolean;
   error?: string;
@@ -253,11 +285,14 @@ export interface PriceCheckResult {
   exchange: ExchangeQuote[];
   querySummary: string[];
   relaxed: boolean;
+  relaxChanges: string[];
+  unmatchedMods: string[];
   notes: string[];
   filters: SearchFilters;
   sort: SortPreference;
   currencyPanel?: CurrencyPanel;
   usedStatCount: number;
+  sell: SellSummary;
 }
 
 export interface AppSettings {
@@ -274,4 +309,11 @@ export interface AppSettings {
   sortView: ListingView;
   sortKey: SortKey;
   sortDir: SortDir;
+  fontSize: FontSize;
+  showListingDetails: boolean;
+  priceView: PriceView;
+  mascotSkin: MascotSkin;
+  mascotAutoHideSec: number;
+  mascotSize: MascotSize;
+  mascotPosition: MascotPosition;
 }
