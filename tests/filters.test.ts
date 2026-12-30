@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCatalog } from "../src/shared/catalog";
-import { defaultSearchFilters, resolveSearchMode } from "../src/shared/filters";
+import { defaultModRange, defaultSearchFilters, resolveSearchMode } from "../src/shared/filters";
+import type { ParsedMod } from "../src/shared/types";
 import { parseItemText } from "../src/shared/parser";
 import { buildTradeQuery } from "../src/shared/query";
 import { DEFAULT_SETTINGS } from "../src/shared/defaults";
@@ -16,6 +17,16 @@ const catalog = buildCatalog(
 
 function itemFrom(text: string) {
   return parseItemText(text, catalog);
+}
+
+function modOf(text: string, values: number[], statText = text): ParsedMod {
+  return {
+    text,
+    kind: "explicit",
+    values,
+    statText,
+    unmatched: false,
+  };
 }
 
 function queryOf(text: string, mutate?: (filters: ReturnType<typeof defaultSearchFilters>) => void) {
@@ -40,12 +51,32 @@ describe("各類詞綴解析與預設篩選", () => {
     expect(statIds(buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters)).some((id) => id.startsWith("implicit."))).toBe(true);
   });
 
+  it("整數詞綴預設下限不會低於這件的小整數，大整數則無條件進位", () => {
+    const skill = modOf("+2全部法術技能等級", [2]);
+    const flat = modOf("+4最大生命", [4]);
+    const large = modOf("+45 最大生命", [45]);
+    const armour = modOf("增加43%護甲值", [43]);
+    const regen = modOf("3.1每秒生命回復", [3.1]);
+    const reduced = modOf("減少35%能力值需求", [35], "增加#%能力值需求");
+    const smallReduced = modOf("減少8%能力值需求", [8], "增加#%能力值需求");
+    expect(defaultModRange(skill, 0.9)).toEqual({ min: 2 });
+    expect(defaultModRange(flat, 0.9)).toEqual({ min: 4 });
+    expect(defaultModRange(large, 0.9)).toEqual({ min: 41 });
+    expect(defaultModRange(armour, 0.9)).toEqual({ min: 39 });
+    expect(defaultModRange(regen, 0.9)).toEqual({ min: 2.8 });
+    expect(defaultModRange(reduced, 0.9)).toEqual({ max: -32 });
+    expect(defaultModRange(smallReduced, 0.9)).toEqual({ max: -8 });
+    expect(defaultModRange(skill, 0.5).min).toBe(2);
+    expect(Number.isInteger(defaultModRange(skill, 0.9).min)).toBe(true);
+    expect(Number.isInteger(defaultModRange(armour, 0.9).min)).toBe(true);
+  });
+
   it("隨機詞綴預設啟用並帶接近原值的下限", () => {
     const { filters, built } = queryOf(readFileSync(join(fixtureDir, "rare-bow.txt"), "utf8"));
     const life = filters.mods.find((mod) => mod.text.includes("最大生命"));
     expect(life?.kind).toBe("explicit");
     expect(life?.enabled).toBe(true);
-    expect(life?.min).toBe(40.5);
+    expect(life?.min).toBe(41);
     expect(statIds(built)).toContain("explicit.stat_3299347043");
   });
 
@@ -214,6 +245,30 @@ describe("物品條件開關", () => {
     matched!.enabled = false;
     const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
     expect(statIds(built)).not.toContain(matched!.statId);
+  });
+
+  it("底材模式的整數詞綴下限維持整數，小數詞綴仍四捨五入", () => {
+    const item = itemFrom(`物品種類: 項鍊
+稀有度: 魔法
+圍城的附魔者之赤紅項鍊
+赤紅項鍊
+--------
+物品等級: 80
+--------
+3.1每秒生命回復 (implicit)
+增加43%護甲值
++2全部法術技能等級
+`);
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    expect(filters.searchMode).toBe("base");
+    expect(filters.mods.find((mod) => mod.text.includes("技能等級"))?.min).toBe(2);
+    expect(filters.mods.find((mod) => mod.text.includes("護甲"))?.min).toBe(39);
+    expect(filters.mods.find((mod) => mod.text.includes("生命回復"))?.min).toBe(2.8);
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
+    const stats = (built.body.query as { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> }).stats;
+    const mins = stats.flatMap((group) => group.filters.map((filter) => filter.value?.min));
+    expect(mins).toContain(2);
+    expect(mins).not.toContain(1.8);
   });
 
   it("魔法裝預設進底材模式，只查同底材魔法裝並帶物品等級下限", () => {

@@ -1,23 +1,23 @@
 [
   {
     "name": "live-magic-ring",
-    "item": "冰雹的神技之金光戒指",
+    "item": "金光戒指 山貓之",
     "rarity": "magic",
     "searchMode": "base",
-    "itemLevelMin": 79,
+    "itemLevelMin": 80,
     "corrupted": "false",
     "qualityEnabled": false,
     "queryRarity": "magic",
     "queryIlvl": {
-      "min": 79
+      "min": 80
     },
-    "appTotal": 2,
-    "officialTotal": 2,
-    "appLowest": "1 機會石",
-    "appSuggested": "1 機會石",
+    "appTotal": 16,
+    "officialTotal": 16,
+    "appLowest": "1 混沌石",
+    "appSuggested": "1 混沌石",
     "officialHeadlineLowest": 1,
-    "officialHeadlineCurrency": "chance",
-    "speech": "同底材、同詞綴的魔法裝很少，只有 2 筆～最低賣 1 機會石，建議掛 1 機會石。",
+    "officialHeadlineCurrency": "chaos",
+    "speech": "同底材、同詞綴的魔法裝有 16 筆～最低賣 1 混沌石，建議掛 1 混沌石 就能快賣！",
     "listingMismatches": 0,
     "relaxed": false
   },

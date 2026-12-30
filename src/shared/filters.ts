@@ -118,11 +118,33 @@ export function defaultModRange(mod: ParsedMod, tolerance: number): { min?: numb
         ? (mod.values[0] + mod.values[1]) / 2
         : mod.values[0];
   if (negated || lowerIsBetter || raw < 0) {
-    const max = raw >= 0 ? roundNice(raw / Math.max(tolerance, 0.1)) : roundNice(raw * tolerance);
-    return { max };
+    return { max: defaultUpperBound(raw, tolerance) };
   }
-  const min = Math.abs(raw) < 2 ? raw : roundNice(raw * tolerance);
-  return { min };
+  return { min: defaultLowerBound(raw, tolerance) };
+}
+
+/** Skill levels, sockets, and other small whole-number rolls. */
+const SMALL_INTEGER = 10;
+
+function defaultLowerBound(raw: number, tolerance: number): number {
+  if (isWholeNumber(raw)) {
+    const item = Math.round(raw);
+    if (Math.abs(item) <= SMALL_INTEGER) return item;
+    const relaxed = item * tolerance;
+    return Math.min(item, Math.ceil(relaxed - 1e-9));
+  }
+  if (Math.abs(raw) < 2) return raw;
+  return roundNice(raw * tolerance);
+}
+
+function defaultUpperBound(raw: number, tolerance: number): number {
+  const relaxed = raw >= 0 ? raw / Math.max(tolerance, 0.1) : raw * tolerance;
+  if (isWholeNumber(raw)) {
+    const item = Math.round(raw);
+    if (Math.abs(item) <= SMALL_INTEGER) return item;
+    return Math.max(item, Math.floor(relaxed + 1e-9));
+  }
+  return roundNice(relaxed);
 }
 
 export function supportsBaseMode(item: ParsedItem): boolean {
@@ -271,13 +293,17 @@ export function computePseudos(item: ParsedItem, tolerance: number): PseudoFilte
       id,
       label,
       enabled: false,
-      min: Math.abs(value) < 2 ? value : roundNice(value * tolerance),
+      min: defaultLowerBound(value, tolerance),
       value,
     }));
 }
 
 export function coveredByPseudo(mod: ModFilter): boolean {
   return /最大生命|最大魔力|火焰抗性|冰冷抗性|閃電抗性|混沌抗性|移動速度|力量|敏捷|智慧/.test(mod.text);
+}
+
+function isWholeNumber(value: number): boolean {
+  return Number.isFinite(value) && Math.abs(value - Math.round(value)) < 1e-8;
 }
 
 function roundNice(value: number): number {
