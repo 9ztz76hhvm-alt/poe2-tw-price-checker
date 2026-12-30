@@ -7,7 +7,7 @@ const root = process.cwd();
 const unpackedDir = join(root, "release", "win-unpacked");
 const timeoutMs = Number(process.env.SMOKE_TIMEOUT_MS || 900000);
 const TRADE_HOST = "https://pathofexile.tw";
-const USER_AGENT = "Poe2TwPriceCheck/1.2.0 (+https://pathofexile.tw/trade2; unofficial price checker)";
+const USER_AGENT = "Poe2TwPriceCheck/1.2.1 (+https://pathofexile.tw/trade2; unofficial price checker)";
 const LEAGUE = "瓦爾克拉斯征服者";
 
 function findAppExe(dir) {
@@ -172,14 +172,14 @@ async function waitForTradeWindow(label) {
   throw new Error(`等待台服流量限制結束逾時：${label}`);
 }
 
-async function smokeLaunch(exePath, label) {
+async function smokeLaunch(exePath, label, extraArgs = []) {
   const work = mkdtempSync(join(tmpdir(), "poe2-smoke-"));
   const outFile = join(work, "smoke-result.json");
   const userData = join(work, "user-data");
   console.log(`launch ${label}: ${exePath}`);
   const code = await run(
     exePath,
-    ["--smoke-test", `--smoke-out=${outFile}`, `--user-data-dir=${userData}`],
+    ["--smoke-test", `--smoke-out=${outFile}`, `--user-data-dir=${userData}`, ...extraArgs],
     {
       env: {
         ...process.env,
@@ -203,8 +203,8 @@ async function smokeLaunch(exePath, label) {
   if (!report.filterToggleOk || !report.tradeHotkeyRegistered || !report.tradeOpenOk || !report.tradeHomeOk || !report.tradeOverlaySkipped || !report.groupedSortOk) {
     throw new Error(`${label} 煙霧測試沒有完成詞綴切換、分組排序或開啟交易站熱鍵`);
   }
-  if (!report.layoutStableOk || !report.windowStableOk || !report.mascotShowingResult || !report.strictModsOk || !report.noSilentRelaxOk) {
-    throw new Error(`${label} 煙霧測試沒有通過小價顯示、相同詞綴或版面穩定檢查`);
+  if (!report.layoutStableOk || !report.windowStableOk || !report.twoColumnOk || !report.mascotShowingResult || !report.strictModsOk || !report.noSilentRelaxOk) {
+    throw new Error(`${label} 煙霧測試沒有通過小價顯示、相同詞綴、兩欄版面或版面穩定檢查`);
   }
   if (!report.realPricesOk || !report.headlineConvertedOk || !report.baseModeOk) {
     throw new Error(`${label} 煙霧測試沒有通過真實掛單價、跨通貨最低價或底材模式檢查`);
@@ -245,6 +245,9 @@ async function main() {
     await smokeLaunch(portablePath, "portable");
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
+
+  await waitForTradeWindow("dpi");
+  await smokeLaunch(exePath, "dpi", ["--force-device-scale-factor=1.5"]);
 }
 
 main().catch((error) => {

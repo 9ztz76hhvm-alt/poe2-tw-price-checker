@@ -16,7 +16,7 @@ import {
 } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeFontSize, overlaySizeForFont } from "../shared/font";
+import { normalizeFontSize, overlaySizeForWorkArea } from "../shared/font";
 import { defaultSearchFilters, enabledModTexts, relaxFilters } from "../shared/filters";
 import { looksLikeItemText, parseItemText } from "../shared/parser";
 import { prettyHotkey, tradeOpenTarget, tradeSearchHomeUrl, validateHotkeyPair } from "../shared/hotkeys";
@@ -79,6 +79,10 @@ let gameForegroundProbe: Promise<boolean> | null = null;
 const isDevLinux = process.platform !== "win32";
 const smokeMode = process.argv.includes("--smoke-test") || process.env.POE2_SMOKE_TEST === "1";
 const captureDir = process.argv.find((item) => item.startsWith("--capture-dir="))?.slice("--capture-dir=".length) || "";
+const captureWorkAreaArg = process.argv.find((item) => item.startsWith("--capture-workarea="))?.slice("--capture-workarea=".length) || "";
+const captureWorkArea = parseWorkArea(captureWorkAreaArg);
+const userDataDirArg = process.argv.find((item) => item.startsWith("--user-data-dir="))?.slice("--user-data-dir=".length) || "";
+if (userDataDirArg) app.setPath("userData", userDataDirArg);
 
 function assetPath(...parts: string[]): string {
   return join(app.getAppPath(), "assets", ...parts);
@@ -99,22 +103,22 @@ function loadTrayImage(): Electron.NativeImage {
   return nativeImage.createEmpty();
 }
 
+function parseWorkArea(value: string): { width: number; height: number } | null {
+  const match = /^(\d+)x(\d+)$/.exec(value.trim());
+  if (!match) return null;
+  return { width: Number(match[1]), height: Number(match[2]) };
+}
+
 function workAreaFor(win?: BrowserWindow | null) {
+  if (captureWorkArea) {
+    return { x: 0, y: 0, width: captureWorkArea.width, height: captureWorkArea.height };
+  }
   const point = win ? win.getBounds() : screen.getCursorScreenPoint();
   return screen.getDisplayNearestPoint({ x: point.x, y: point.y }).workArea;
 }
 
 function cappedOverlaySize() {
-  const size = overlaySizeForFont(settings.fontSize);
-  const area = workAreaFor(overlay);
-  const maxW = Math.max(640, Math.floor(area.width * 0.72));
-  const maxH = Math.max(520, Math.floor(area.height * 0.86));
-  return {
-    width: Math.min(size.width, maxW),
-    height: Math.min(size.height, maxH),
-    minWidth: Math.min(size.minWidth, maxW),
-    minHeight: Math.min(size.minHeight, maxH),
-  };
+  return overlaySizeForWorkArea(settings.fontSize, workAreaFor(overlay));
 }
 
 function applyOverlaySize(): void {
@@ -333,24 +337,11 @@ function registerEscape(): void {
 
 function placeOverlayNearCursor(): void {
   if (!overlay) return;
-  const point = screen.getCursorScreenPoint();
-  const display = screen.getDisplayNearestPoint(point);
+  const area = workAreaFor(overlay);
   const bounds = overlay.getBounds();
-  let x = point.x + 18;
-  let y = point.y + 18;
-  if (x + bounds.width > display.workArea.x + display.workArea.width) {
-    x = point.x - bounds.width - 12;
-  }
-  if (y + bounds.height > display.workArea.y + display.workArea.height) {
-    y = display.workArea.y + display.workArea.height - bounds.height - 8;
-  }
-  const maxX = display.workArea.x + display.workArea.width - bounds.width;
-  const maxY = display.workArea.y + display.workArea.height - bounds.height;
-  overlay.setPosition(
-    Math.min(Math.max(display.workArea.x, x), Math.max(display.workArea.x, maxX)),
-    Math.min(Math.max(display.workArea.y, y), Math.max(display.workArea.y, maxY)),
-    false,
-  );
+  const x = area.x + Math.max(0, Math.floor((area.width - bounds.width) / 2));
+  const y = area.y + Math.max(0, Math.floor((area.height - bounds.height) / 2));
+  overlay.setPosition(x, y, false);
 }
 
 function placeMascot(withBubble: boolean): void {
@@ -924,7 +915,7 @@ function setupIpc(): void {
       };
     }
     const previous = settings;
-    settings = saveSettings(next);
+    settings = saveSettings({ ...settings, ...next, fontSizeMigrated: true });
     applySettingsSideEffects(previous);
     const hotkeyOk = registerHotkeys();
     return { settings, leagues: trade.getLeagues(), hotkeyOk, hotkeyError: lastHotkeyError, hotkeyWarning: lastHotkeyWarning };
@@ -985,7 +976,74 @@ async function captureWindow(win: BrowserWindow | null, file: string): Promise<v
   writeFileSync(file, image.toPNG());
 }
 
+async function captureWorkAreaScreenshots(dir: string): Promise<number> {
+  mkdirSync(dir, { recursive: true });
+  const ring = `物品種類: 戒指
+稀有度: 稀有
+龍災 螺旋
+金光戒指
+--------
+需求:
+等級: 40
+--------
+物品等級: 72
+--------
+增加 12% 找到的物品稀有度 (implicit)
+--------
++48 最大生命
++28% 火焰抗性
++25% 冰冷抗性
+增加 14% 找到的物品稀有度
+`;
+  try {
+    overlayPinned = true;
+    const previous = settings;
+    settings = saveSettings({ ...settings, fontSize: "xlarge", priceView: "mascot", searchMode: "normal" });
+    applySettingsSideEffects(previous);
+    clipboard.writeText(ring);
+    await checkClipboardText();
+    await delay(600);
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
+    await delay(400);
+    const tag = captureWorkArea ? `${captureWorkArea.width}x${captureWorkArea.height}` : "native";
+    await captureWindow(overlay, join(dir, `overlay-${tag}.png`));
+    await captureWindow(mascot, join(dir, `mascot-${tag}.png`));
+    const layout = overlay && !overlay.isDestroyed()
+      ? await overlay.webContents.executeJavaScript("window.measureOverlayLayout && window.measureOverlayLayout()")
+      : null;
+    const overlayText = overlay && !overlay.isDestroyed()
+      ? await overlay.webContents.executeJavaScript("document.body.innerText")
+      : "";
+    writeFileSync(
+      join(dir, `layout-${tag}.json`),
+      `${JSON.stringify({
+        workArea: captureWorkArea,
+        overlay: overlay?.getBounds() || null,
+        layout,
+        searchMode: lastPriceResult?.filters?.searchMode || "",
+        suggestedText: lastPriceResult?.sell?.suggestedText || "",
+        cheapCount: lastPriceResult?.cheapList?.rows?.length || 0,
+      }, null, 2)}\n`,
+    );
+    if (!layout?.twoColumn) throw new Error(`浮窗在 ${tag} 不是左右兩欄`);
+    if ((layout.fontPx || 0) < 26) throw new Error(`浮窗在 ${tag} 字體只有 ${layout.fontPx}px`);
+    if (lastPriceResult?.filters?.searchMode !== "normal") throw new Error(`戒指截圖進了底材模式`);
+    if (!lastPriceResult?.sell?.suggestedText) throw new Error(`戒指截圖沒有建議掛價：${lastPriceResult?.sell?.speech || lastPriceError || "無"}`);
+    if (!String(overlayText).includes("建議掛") || !String(overlayText).includes("前 10 便宜") || !String(overlayText).includes("詞綴（勾選 = 必須有）")) {
+      throw new Error(`浮窗在 ${tag} 第一眼缺少建議掛、前 10 便宜或詞綴標題`);
+    }
+    if (String(overlayText).includes("最值錢的詞結果") && String(overlayText).includes("拿掉這條")) {
+      throw new Error(`浮窗在 ${tag} 第一眼就展開了最值錢的詞結果`);
+    }
+    return 0;
+  } catch (error) {
+    logLine("截圖失敗", error instanceof Error ? error.message : String(error));
+    return 1;
+  }
+}
+
 async function captureScreenshots(dir: string): Promise<number> {
+  if (captureWorkArea) return captureWorkAreaScreenshots(dir);
   mkdirSync(dir, { recursive: true });
   const ring = `物品種類: 戒指
 稀有度: 稀有
@@ -1006,7 +1064,7 @@ async function captureScreenshots(dir: string): Promise<number> {
 `;
   try {
     const previousFont = settings;
-    settings = saveSettings({ ...settings, fontSize: "large", priceView: "mascot", searchMode: "normal" });
+    settings = saveSettings({ ...settings, fontSize: "xlarge", priceView: "mascot", searchMode: "normal" });
     applySettingsSideEffects(previousFont);
     sendMascot({ mood: "idle", text: "" });
     await delay(400);
@@ -1031,9 +1089,9 @@ async function captureScreenshots(dir: string): Promise<number> {
     overlay?.setMinimumSize(640, 520);
     overlay?.setSize(780, 760);
     await delay(300);
-    await captureWindow(overlay, join(dir, "overlay-stacked.png"));
+    await captureWindow(overlay, join(dir, "overlay-narrow-two-column.png"));
     applyOverlaySize();
-    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: false });
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
 
     presentCheck({ status: "error", message: "剪貼簿內容不是物品資料。請在遊戲中把滑鼠移到物品上再查價，或先複製物品文字。" });
     await delay(400);
@@ -1067,7 +1125,7 @@ async function captureScreenshots(dir: string): Promise<number> {
     await captureWindow(mascot, join(dir, "mascot-font-xlarge.png"));
 
     const previousMode = settings;
-    settings = saveSettings({ ...settings, fontSize: "large", searchMode: "normal" });
+    settings = saveSettings({ ...settings, fontSize: "xlarge", searchMode: "normal" });
     applySettingsSideEffects(previousMode);
     const magic = `物品種類: 項鍊
 稀有度: 魔法

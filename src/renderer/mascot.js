@@ -4,7 +4,7 @@ const speechEl = document.getElementById("speech");
 const actionsEl = document.getElementById("actions");
 const pet = document.getElementById("pet");
 
-let settings = { fontSize: "large", mascotSkin: "girl", mascotAutoHideSec: 12 };
+let settings = { fontSize: "xlarge", mascotSkin: "girl", mascotAutoHideSec: 12 };
 let hideTimer = 0;
 let hovering = false;
 let current = { mood: "idle" };

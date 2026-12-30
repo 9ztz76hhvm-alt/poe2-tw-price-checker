@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-font="large">
+<html lang="zh-Hant" data-font="xlarge">
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
@@ -11,14 +11,16 @@
       <header>
         <div class="title-wrap">
           <div id="title" class="title">查價</div>
+          <div id="subtitle" class="subtitle">台服 · 只比對詞綴相同的掛單</div>
         </div>
         <div class="header-meta">
-          <div id="subtitle" class="subtitle">台服 · 只比對詞綴相同的掛單</div>
           <div id="mode-toggle" class="mode-toggle" hidden>
             <button type="button" data-mode="normal">一般</button>
             <button type="button" data-mode="base">底材</button>
           </div>
           <div class="header-actions">
+            <button id="font-smaller" type="button" class="font-btn" title="縮小字體" aria-label="縮小字體">A－</button>
+            <button id="font-larger" type="button" class="font-btn" title="放大字體" aria-label="放大字體">A＋</button>
             <button id="currency" type="button" class="text-btn" title="通貨比值">比值</button>
             <button id="close" type="button" aria-label="關閉">×</button>
           </div>
@@ -29,6 +31,9 @@
           <section id="filters" class="filters">
             <p class="muted">查到物品後，詞綴和條件會留在這一欄。</p>
           </section>
+          <div class="left-actions" hidden>
+            <button id="research-btn" type="button" class="research-btn">重新查價</button>
+          </div>
           <section id="advanced-host" class="advanced-host"></section>
         </aside>
         <section class="right">
@@ -40,10 +45,8 @@
             <div class="tool-row">
               <button id="valuable-btn" type="button" class="small-btn">最值錢的詞</button>
               <button id="valuable-cancel" type="button" class="small-btn" hidden>取消</button>
-              <label id="undercut-wrap" class="undercut-wrap" hidden>
-                <input id="undercut-toggle" type="checkbox" />
-                被削價提醒我
-              </label>
+              <button id="groups-toggle" type="button" class="small-btn">依通貨分組</button>
+              <button id="undercut-btn" type="button" class="small-btn">被削價提醒我</button>
             </div>
             <p id="tool-status" class="hint"></p>
             <details id="valuable-panel" class="valuable-panel" hidden>
@@ -51,7 +54,7 @@
               <div id="valuable-body"></div>
             </details>
           </section>
-          <section id="results" class="results">
+          <section id="results" class="results" hidden>
             <p class="muted">查到的掛單會顯示在這裡。</p>
           </section>
           <footer id="footer" class="footer" hidden>

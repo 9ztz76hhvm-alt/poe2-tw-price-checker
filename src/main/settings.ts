@@ -2,6 +2,7 @@ import { app } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_SETTINGS } from "../shared/defaults";
+import { migrateFontSize } from "../shared/font";
 import { sanitizeSettings } from "../shared/settings-sanitize";
 import type { AppSettings } from "../shared/types";
 
@@ -12,7 +13,12 @@ function settingsPath(): string {
 export function loadSettings(): AppSettings {
   try {
     const raw = JSON.parse(readFileSync(settingsPath(), "utf8")) as Partial<AppSettings>;
-    return sanitize({ ...DEFAULT_SETTINGS, ...raw });
+    const migrated = migrateFontSize(raw.fontSize ?? DEFAULT_SETTINGS.fontSize, Boolean(raw.fontSizeMigrated));
+    const next = sanitize({ ...DEFAULT_SETTINGS, ...raw, ...migrated });
+    if (!raw.fontSizeMigrated || raw.fontSize !== next.fontSize) {
+      return saveSettings(next);
+    }
+    return next;
   } catch {
     return { ...DEFAULT_SETTINGS, gameTitleHints: [...DEFAULT_SETTINGS.gameTitleHints] };
   }

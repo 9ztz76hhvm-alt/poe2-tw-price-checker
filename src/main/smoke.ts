@@ -86,6 +86,7 @@ interface SmokeReport {
   clipboardCheckOk: boolean;
   layoutStableOk: boolean;
   windowStableOk: boolean;
+  twoColumnOk: boolean;
   strictModsOk: boolean;
   noSilentRelaxOk: boolean;
   copyPathOk: boolean;
@@ -229,6 +230,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     clipboardCheckOk: false,
     layoutStableOk: false,
     windowStableOk: false,
+    twoColumnOk: false,
     strictModsOk: false,
     noSilentRelaxOk: false,
     copyPathOk: false,
@@ -281,6 +283,14 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     ctx.openFullOverlay();
     await delay(300);
     report.clipboardCheckOk = Boolean(clipboardResult?.ok && (report.mascotShowingResult || overlayShowingResult(ctx)) && overlayShowingResult(ctx));
+    const overlayForColumns = ctx.getOverlay();
+    const columnLayout = overlayForColumns && !overlayForColumns.isDestroyed()
+      ? await overlayForColumns.webContents.executeJavaScript("window.measureOverlayLayout && window.measureOverlayLayout()")
+      : null;
+    report.twoColumnOk = Boolean(columnLayout?.twoColumn && columnLayout?.titleButtons);
+    if (!report.twoColumnOk) {
+      report.errors.push("完整浮窗沒有左右兩欄，或標題列沒有字體按鈕");
+    }
     if (!report.mascotShowingResult) {
       report.errors.push(ctx.getLastError() || "剪貼簿查價沒有讓小價顯示結果");
     }
@@ -712,6 +722,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.filterToggleOk &&
     report.layoutStableOk &&
     report.windowStableOk &&
+    report.twoColumnOk &&
     report.strictModsOk &&
     report.noSilentRelaxOk &&
     report.groupedSortOk &&

@@ -27,7 +27,7 @@ window.poe2.getSettingsState().then((state) => {
   fields.hotkey.dataset.accelerator = current.hotkey;
   fields.tradeHotkey.value = prettyHotkey(current.tradeHotkey || "CommandOrControl+Shift+D");
   fields.tradeHotkey.dataset.accelerator = current.tradeHotkey || "CommandOrControl+Shift+D";
-  fields.fontSize.value = current.fontSize || "large";
+  fields.fontSize.value = current.fontSize || "xlarge";
   fields.priceView.value = current.priceView || "mascot";
   fields.mascotSkin.value = current.mascotSkin || "girl";
   fields.mascotAutoHideSec.value = current.mascotAutoHideSec ?? 12;
@@ -90,6 +90,7 @@ document.getElementById("save").addEventListener("click", async () => {
     requireGameFocus: fields.requireGameFocus.checked,
     poesessid: fields.poesessid.value.trim(),
     showListingDetails: current.showListingDetails,
+    fontSizeMigrated: true,
   };
   const saved = await window.poe2.saveSettings(next);
   current = saved.settings;

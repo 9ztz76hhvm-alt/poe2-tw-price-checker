@@ -45,7 +45,7 @@ export function mascotWindowSize(
   fontSize: unknown,
   withBubble: boolean,
 ): { width: number; height: number } {
-  const scale = mascotScale(size) * (fontPx(fontSize) / 20);
+  const scale = mascotScale(size) * (fontPx(fontSize) / 22);
   if (!withBubble) {
     return {
       width: Math.round(190 * scale),

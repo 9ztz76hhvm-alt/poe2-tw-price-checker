@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../src/shared/defaults";
 import { sanitizeSettings } from "../src/shared/settings-sanitize";
 import { dropCheapOutliers, shouldOfferRelax, suggestSellFromListings, undercutPrice, buildSellSummary } from "../src/shared/sell";
-import { overlaySizeForFont, stepFontSize } from "../src/shared/font";
+import { overlaySizeForFont, overlaySizeForWorkArea, overlayUsesTwoColumns, stepFontSize } from "../src/shared/font";
 import type { CurrencyPanel, PriceGroup, PriceListing } from "../src/shared/types";
 
 const RATES: Record<string, { name: string; exaltedPerUnit: number }> = {
@@ -375,15 +375,17 @@ describe("快速出售建議價", () => {
 });
 
 describe("字體與預設顯示", () => {
-  it("預設字體是大，完整浮窗夠寬可放兩欄", () => {
-    expect(DEFAULT_SETTINGS.fontSize).toBe("large");
+  it("預設字體是特大，完整浮窗夠寬可放兩欄", () => {
+    expect(DEFAULT_SETTINGS.fontSize).toBe("xlarge");
     expect(DEFAULT_SETTINGS.priceView).toBe("mascot");
     expect(DEFAULT_SETTINGS.mascotSkin).toBe("girl");
     expect(DEFAULT_SETTINGS.showListingDetails).toBe(false);
     expect(DEFAULT_SETTINGS.statTolerance).toBe(1);
     expect(DEFAULT_SETTINGS.searchMode).toBe("normal");
-    expect(overlaySizeForFont("large").width).toBeGreaterThanOrEqual(1000);
-    expect(stepFontSize("large", 1)).toBe("xlarge");
+    expect(overlaySizeForFont("xlarge").width).toBeGreaterThanOrEqual(1000);
+    expect(stepFontSize("xlarge", 1)).toBe("huge");
+    expect(overlayUsesTwoColumns(1024)).toBe(true);
+    expect(overlaySizeForWorkArea("xlarge", { width: 1280, height: 720 }).width).toBeGreaterThanOrEqual(1024);
   });
 
   it("設定消毒會留下小價與字體選項", () => {

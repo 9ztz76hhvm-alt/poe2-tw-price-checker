@@ -10,6 +10,9 @@ const openTradeBtn = document.getElementById("open-trade");
 const detailsToggle = document.getElementById("details-toggle");
 const closeBtn = document.getElementById("close");
 const currencyBtn = document.getElementById("currency");
+const fontSmallerBtn = document.getElementById("font-smaller");
+const fontLargerBtn = document.getElementById("font-larger");
+const researchBtn = document.getElementById("research-btn");
 const modeToggle = document.getElementById("mode-toggle");
 const toolsEl = document.getElementById("tools");
 const toolStatusEl = document.getElementById("tool-status");
@@ -17,20 +20,21 @@ const valuableBtn = document.getElementById("valuable-btn");
 const valuableCancelBtn = document.getElementById("valuable-cancel");
 const valuablePanel = document.getElementById("valuable-panel");
 const valuableBody = document.getElementById("valuable-body");
-const undercutWrap = document.getElementById("undercut-wrap");
-const undercutToggle = document.getElementById("undercut-toggle");
+const groupsToggle = document.getElementById("groups-toggle");
+const undercutBtn = document.getElementById("undercut-btn");
 
 let currentTradeUrl = "";
 let currentResult = null;
 let currentFilters = null;
 let currentSort = { view: "grouped", key: "price", dir: "asc" };
-let currentSettings = { fontSize: "large", showListingDetails: false };
+let currentSettings = { fontSize: "xlarge", showListingDetails: false };
 let searchTimer = 0;
 let searchSeq = 0;
 let advancedOpen = false;
 let expandedRows = new Set();
 let filterSignature = "";
 let groupsOpen = false;
+let filtersDirty = false;
 
 openTradeBtn.addEventListener("click", () => {
   if (currentTradeUrl) window.poe2.openTrade(currentTradeUrl);
@@ -43,6 +47,30 @@ detailsToggle.addEventListener("click", async () => {
 });
 closeBtn.addEventListener("click", () => window.poe2.closeOverlay());
 currencyBtn.addEventListener("click", () => window.poe2.openCurrencyPanel());
+fontSmallerBtn.addEventListener("click", () => changeFont(-1));
+fontLargerBtn.addEventListener("click", () => changeFont(1));
+researchBtn.addEventListener("click", () => {
+  clearTimeout(searchTimer);
+  researchNow();
+});
+groupsToggle.addEventListener("click", () => {
+  groupsOpen = !groupsOpen;
+  groupsToggle.textContent = groupsOpen ? "收合依通貨分組" : "依通貨分組";
+  resultsEl.hidden = !groupsOpen;
+  renderListingsOnly();
+});
+undercutBtn.addEventListener("click", async () => {
+  undercutBtn.disabled = true;
+  try {
+    await window.poe2.addSellWatch();
+    toolStatusEl.textContent = "已開啟被削價提醒，24 小時後自動結束。";
+    undercutBtn.textContent = "已開啟被削價提醒";
+  } catch (error) {
+    toolStatusEl.textContent = error && error.message ? error.message : String(error);
+  } finally {
+    undercutBtn.disabled = false;
+  }
+});
 modeToggle.querySelectorAll("button").forEach((button) => {
   button.addEventListener("click", async () => {
     const mode = button.getAttribute("data-mode") === "base" ? "base" : "normal";
@@ -90,7 +118,9 @@ window.poe2.onOverlayState((payload) => {
       cheapHost.hidden = true;
       cheapHost.innerHTML = "";
     }
+    resultsEl.hidden = true;
     resultsEl.innerHTML = `<div class="skeleton">正在查台服市集，左邊條件欄會留在原位。</div>`;
+    setResearchVisible(false);
     return;
   }
   if (payload.status === "error") {
@@ -104,7 +134,9 @@ window.poe2.onOverlayState((payload) => {
       cheapHost.hidden = true;
       cheapHost.innerHTML = "";
     }
+    resultsEl.hidden = true;
     resultsEl.innerHTML = `<div class="skeleton">這次沒有掛單可顯示。</div>`;
+    setResearchVisible(false);
     return;
   }
   if (payload.status === "result") renderResult(payload.result, payload.searching);
@@ -138,8 +170,11 @@ function renderResult(result, searching) {
   currentTradeUrl = result.tradeUrl || "";
   footerEl.hidden = !currentTradeUrl;
   toolsEl.hidden = false;
-  undercutWrap.hidden = true;
-  undercutToggle.checked = false;
+  undercutBtn.disabled = false;
+  undercutBtn.textContent = "被削價提醒我";
+  groupsToggle.textContent = groupsOpen ? "收合依通貨分組" : "依通貨分組";
+  resultsEl.hidden = !groupsOpen;
+  setResearchVisible(false);
   void restoreValuable();
   resultsEl.scrollTop = resultsScroll;
   filtersEl.scrollTop = filtersScroll;
@@ -153,9 +188,10 @@ function renderHeadline(result, searching) {
   const count = sell.comparableCount || result.total || 0;
   const countLabel = (result.filters && result.filters.searchMode) === "base" ? `同底材魔法裝 ${count} 筆` : `詞綴相同 ${count} 筆`;
   if (sell.junk) {
-    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div><div class="big">不太值錢，賣商店就好</div>`);
+    parts.push(`<div class="sell-card"><div class="sell-right"><div class="label">建議掛</div><div class="big empty">不太值錢，賣商店就好</div>`);
     parts.push(`<p class="sell-meta">${escapeHtml(sell.junkReason || "")}</p></div>`);
-    if (sell.offerRelax) parts.push(`<div class="sell-right"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
+    parts.push(`<div class="sell-left"><div class="label">最低賣（${countLabel}）</div></div>`);
+    if (sell.offerRelax) parts.push(`<div class="sell-extra"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
     parts.push(`</div>`);
   } else if (sell.source === "none" || sell.noIdentical) {
     const gemOrCurrency = item.rarity === "gem" || item.rarity === "currency" || String(item.itemClass || "").includes("寶石");
@@ -164,12 +200,20 @@ function renderHeadline(result, searching) {
       : gemOrCurrency
         ? "沒有一模一樣的掛單"
         : "沒有詞綴相同的掛單，可能很稀有";
-    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div><div class="big">${emptyText}</div>`);
+    parts.push(`<div class="sell-card"><div class="sell-right"><div class="label">建議掛</div><div class="big empty">${emptyText}</div>`);
     parts.push(`<p class="sell-meta">沒有自動放寬條件。</p></div>`);
-    if (sell.offerRelax) parts.push(`<div class="sell-right"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
+    parts.push(`<div class="sell-left"><div class="label">最低賣（${countLabel}）</div></div>`);
+    if (sell.offerRelax) parts.push(`<div class="sell-extra"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
     parts.push(`</div>`);
   } else {
-    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div>`);
+    parts.push(`<div class="sell-card"><div class="sell-right"><div class="label">建議掛</div><div class="suggest-row">`);
+    parts.push(`<strong title="${escapeHtml(sell.rule || "")}">${escapeHtml(sell.suggestedText || "—")}</strong>`);
+    if (sell.copyText) parts.push(`<button type="button" class="copy-btn" id="copy-suggest">複製</button>`);
+    parts.push(`</div>`);
+    if (sell.suggestedEquivalentText) {
+      parts.push(`<div class="equiv">${escapeHtml(sell.suggestedEquivalentText)}</div>`);
+    }
+    parts.push(`</div><div class="sell-left"><div class="label">最低賣（${countLabel}）</div>`);
     if (sell.ignoredOutliers) {
       parts.push(`<div class="big">${escapeHtml(`最低 ${sell.lowestText || "—"}`)}<span class="skip-note">${escapeHtml("（疑似誤標，已略過）")}</span></div>`);
     } else {
@@ -183,13 +227,6 @@ function renderHeadline(result, searching) {
     }
     if (sell.otherLows && sell.otherLows.length) {
       parts.push(`<div class="other-lows">其他通貨最低：${sell.otherLows.map((row) => escapeHtml(row.text)).join(" · ")}</div>`);
-    }
-    parts.push(`</div><div class="sell-right"><div class="label">建議掛</div><div class="suggest-row">`);
-    parts.push(`<strong title="${escapeHtml(sell.rule || "")}">${escapeHtml(sell.suggestedText || "—")}</strong>`);
-    if (sell.copyText) parts.push(`<button type="button" class="copy-btn" id="copy-suggest">複製</button>`);
-    parts.push(`</div>`);
-    if (sell.suggestedEquivalentText) {
-      parts.push(`<div class="equiv">${escapeHtml(sell.suggestedEquivalentText)}</div>`);
     }
     parts.push(`</div>`);
     const extras = [];
@@ -212,7 +249,6 @@ function renderHeadline(result, searching) {
     copyBtn.addEventListener("click", async () => {
       await window.poe2.copyText(sell.copyText);
       copyBtn.textContent = "已複製";
-      undercutWrap.hidden = false;
     });
   }
   const relaxBtn = document.getElementById("relax");
@@ -254,7 +290,7 @@ function rangeRuleLabel(mod) {
 
 function renderMainFilters(item, filters) {
   if (!filters) return "";
-  const parts = ['<h2>詞綴（勾選＝必須有）</h2>'];
+  const parts = ['<h2>詞綴（勾選 = 必須有）</h2>'];
   if (filters.mods && filters.mods.length) {
     filters.mods.forEach((mod, index) => {
       const prefix = mod.kind && mod.kind !== "explicit" ? `${mod.kindLabel}：` : "";
@@ -349,15 +385,14 @@ function renderListings(result, sort) {
   if (!hasListings) {
     return `<div class="skeleton">目前沒有符合的標價掛單。總筆數 ${result.total || 0}。</div>`;
   }
-  const toggle = `<button type="button" class="groups-toggle" id="groups-toggle">${groupsOpen ? "收合依通貨分組" : "依通貨分組"}</button>`;
-  if (!groupsOpen) return toggle;
+  if (!groupsOpen) return "";
   if (sort.view === "unified") {
-    return `${toggle}<section class="section"><h2>換算後總價</h2>${listingRows(result.listings || [], details)}</section>`;
+    return `<section class="section"><h2>換算後總價</h2>${listingRows(result.listings || [], details)}</section>`;
   }
   if (!result.groups || !result.groups.length) {
-    return `${toggle}<div class="skeleton">目前沒有符合的標價掛單。總筆數 ${result.total || 0}。</div>`;
+    return `<div class="skeleton">目前沒有符合的標價掛單。總筆數 ${result.total || 0}。</div>`;
   }
-  return toggle + result.groups
+  return result.groups
     .map((group) => {
       const summary = [`最低 ${formatAmount(group.min)}`];
       if (group.secondMin != null) summary.push(`第二低 ${formatAmount(group.secondMin)}`);
@@ -512,12 +547,7 @@ function bindAdvancedEvents() {
 }
 
 function bindGroupToggle() {
-  const toggle = document.getElementById("groups-toggle");
-  if (!toggle) return;
-  toggle.addEventListener("click", () => {
-    groupsOpen = !groupsOpen;
-    renderListingsOnly();
-  });
+  if (groupsToggle) groupsToggle.textContent = groupsOpen ? "收合依通貨分組" : "依通貨分組";
 }
 
 function bindSortEvents() {
@@ -537,7 +567,29 @@ function bindSortEvents() {
 function onFilterChanged() {
   currentFilters = readFiltersFromDom();
   filterSignature = "";
+  setResearchVisible(true);
   scheduleResearch();
+}
+
+function setResearchVisible(visible) {
+  filtersDirty = Boolean(visible);
+  if (researchBtn) researchBtn.hidden = !filtersDirty;
+  const host = researchBtn && researchBtn.parentElement;
+  if (host) host.hidden = !filtersDirty;
+}
+
+async function researchNow() {
+  const seq = ++searchSeq;
+  const status = document.getElementById("search-status");
+  if (status) status.textContent = "正在依目前條件重查…";
+  try {
+    const result = await window.poe2.research(currentFilters);
+    if (seq !== searchSeq || !result) return;
+    renderResult(result, false);
+  } catch (error) {
+    const line = document.getElementById("search-status");
+    if (line) line.textContent = error && error.message ? error.message : "重查失敗";
+  }
 }
 
 function readFiltersFromDom() {
@@ -603,14 +655,7 @@ function scheduleResearch() {
   if (status) status.textContent = "條件已改，稍候重查…";
   resultsEl.innerHTML = `<div class="skeleton">正在依目前條件重查，左邊條件欄會留在原位。</div>`;
   searchTimer = setTimeout(() => {
-    const seq = ++searchSeq;
-    window.poe2.research(currentFilters).then((result) => {
-      if (seq !== searchSeq || !result) return;
-      renderResult(result, false);
-    }).catch((error) => {
-      const line = document.getElementById("search-status");
-      if (line) line.textContent = error && error.message ? error.message : "重查失敗";
-    });
+    researchNow();
   }, 500);
 }
 
@@ -691,19 +736,6 @@ valuableBtn.addEventListener("click", async () => {
   }
 });
 valuableCancelBtn.addEventListener("click", () => window.poe2.cancelValuable());
-undercutToggle.addEventListener("change", async () => {
-  if (!undercutToggle.checked) return;
-  undercutToggle.disabled = true;
-  try {
-    await window.poe2.addSellWatch();
-    toolStatusEl.textContent = "已開啟被削價提醒，24 小時後自動結束。";
-  } catch (error) {
-    undercutToggle.checked = false;
-    toolStatusEl.textContent = error && error.message ? error.message : String(error);
-  } finally {
-    undercutToggle.disabled = false;
-  }
-});
 window.poe2.onValuableProgress((progress) => {
   if (!progress) return;
   toolStatusEl.textContent = progress.report ? "" : progress.message || "";
@@ -712,19 +744,15 @@ window.poe2.onValuableProgress((progress) => {
 });
 
 async function restoreValuable() {
-  const report = await window.poe2.getValuableCache();
-  if (report) renderValuable(report);
-  else {
-    valuablePanel.hidden = true;
-    valuablePanel.open = false;
-    valuableBody.innerHTML = "";
-  }
+  valuablePanel.hidden = true;
+  valuablePanel.open = false;
+  valuableBody.innerHTML = "";
 }
 
-function renderValuable(report) {
+function renderValuable(report, openPanel) {
   if (!report) return;
   valuablePanel.hidden = false;
-  valuablePanel.open = true;
+  valuablePanel.open = openPanel !== false;
   const rows = (report.rows || []).map((row) =>
     `<div class="valuable-row ${row.valuable ? "win" : ""}">${row.valuable ? "最值錢 · " : ""}${escapeHtml(row.text)}：${escapeHtml(row.explanation)}</div>`,
   );
@@ -736,4 +764,22 @@ window.measureFilterAnchor = function measureFilterAnchor() {
   if (!box) return null;
   const rect = box.getBoundingClientRect();
   return { x: rect.x, y: rect.y, top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+};
+
+window.measureOverlayLayout = function measureOverlayLayout() {
+  const left = document.getElementById("left");
+  const right = document.querySelector(".right");
+  const body = document.querySelector(".body");
+  if (!left || !right || !body) return null;
+  const leftBox = left.getBoundingClientRect();
+  const rightBox = right.getBoundingClientRect();
+  const style = getComputedStyle(body);
+  return {
+    columns: style.gridTemplateColumns,
+    left: { x: leftBox.x, y: leftBox.y, width: leftBox.width, height: leftBox.height, right: leftBox.right },
+    right: { x: rightBox.x, y: rightBox.y, width: rightBox.width, height: rightBox.height },
+    twoColumn: leftBox.right <= rightBox.x + 2 && leftBox.width >= 280 && rightBox.width >= 280 && Math.abs(leftBox.top - rightBox.top) <= 4,
+    fontPx: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--font")) || 0,
+    titleButtons: Boolean(document.getElementById("font-smaller") && document.getElementById("font-larger")),
+  };
 };

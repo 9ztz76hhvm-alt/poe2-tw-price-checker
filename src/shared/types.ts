@@ -36,7 +36,7 @@ export type CorruptedMode = "any" | "true" | "false";
 export type SortKey = "price" | "itemLevel" | "seller" | "age" | "value";
 export type SortDir = "asc" | "desc";
 export type ListingView = "grouped" | "unified";
-export type FontSize = "small" | "medium" | "large" | "xlarge";
+export type FontSize = "small" | "medium" | "large" | "xlarge" | "huge";
 export type PriceView = "mascot" | "overlay";
 export type SearchMode = "normal" | "base";
 export type MascotSkin = "girl" | "robot";
@@ -346,6 +346,7 @@ export interface AppSettings {
   sortKey: SortKey;
   sortDir: SortDir;
   fontSize: FontSize;
+  fontSizeMigrated: boolean;
   showListingDetails: boolean;
   priceView: PriceView;
   searchMode: SearchMode;

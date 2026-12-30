@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from "./defaults";
-import { normalizeFontSize } from "./font";
+import { migrateFontSize, normalizeFontSize } from "./font";
 import { normalizeAccelerator, validateHotkeyPair } from "./hotkeys";
 import {
   normalizeAutoHideSec,
@@ -42,6 +42,7 @@ export function sanitizeSettings(input: AppSettings): AppSettings {
     sortKey: sort.key,
     sortDir: sort.dir,
     fontSize: normalizeFontSize(input.fontSize),
+    fontSizeMigrated: Boolean(input.fontSizeMigrated),
     showListingDetails: Boolean(input.showListingDetails),
     priceView: normalizePriceView(input.priceView),
     searchMode: input.searchMode === "base" ? "base" : "normal",

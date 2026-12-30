@@ -14,7 +14,7 @@ const { groupAndSortListings } = require("../dist/shared/sort.js");
 const { buildCheapList } = require("../dist/shared/cheap-list.js");
 
 const TRADE_HOST = "https://pathofexile.tw";
-const USER_AGENT = "Poe2TwPriceCheck/1.2.0 (+https://pathofexile.tw/trade2; unofficial price checker)";
+const USER_AGENT = "Poe2TwPriceCheck/1.2.1 (+https://pathofexile.tw/trade2; unofficial price checker)";
 const settings = { ...DEFAULT_SETTINGS };
 const client = new TradeClient(mkdtempSync(join(tmpdir(), "poe2-tw-cheap-")), () => settings);
 
