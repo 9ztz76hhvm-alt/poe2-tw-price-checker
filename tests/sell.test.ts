@@ -112,6 +112,25 @@ describe("快速出售建議價", () => {
     expect(sell.otherLows.some((row) => row.text === "4 神聖石")).toBe(true);
   });
 
+  it("底材模式沿用跨通貨最低價，並改口語", () => {
+    const groups = [group("chaos", [10, 15, 30]), group("divine", [4, 5, 11, 38, 40, 42])];
+    const sell = buildSellSummary({
+      total: 9,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 2,
+      panel: panel(),
+      searchMode: "base",
+    });
+    expect(sell.lowestText).toBe("10 混沌石");
+    expect(sell.suggestedText).toBe("9 混沌石");
+    expect(sell.speech).toContain("同底材、同詞綴的魔法裝有 9 筆");
+    expect(sell.speech).toContain("最低賣 10 混沌石（約 0.61 神聖石）");
+  });
+
   it("建議價用跨通貨換算後的真實賣家，並略過明顯低價", () => {
     const groups = [group("chaos", [1, 10, 11]), group("divine", [4, 5, 11, 38])];
     const sell = buildSellSummary({
@@ -162,6 +181,17 @@ describe("快速出售建議價", () => {
     });
     expect(sell.noIdentical).toBe(true);
     expect(sell.speech).toBe("市場上沒有一模一樣詞綴的掛單。");
+    const base = buildSellSummary({
+      total: 0,
+      listings: [],
+      groups: [],
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 2,
+      searchMode: "base",
+    });
+    expect(base.speech).toBe("市場上沒有同底材、同詞綴的魔法裝。");
     expect(shouldOfferRelax(0, 3, false)).toBe(true);
     expect(shouldOfferRelax(0, 3, true)).toBe(false);
   });
@@ -174,6 +204,7 @@ describe("字體與預設顯示", () => {
     expect(DEFAULT_SETTINGS.mascotSkin).toBe("girl");
     expect(DEFAULT_SETTINGS.showListingDetails).toBe(false);
     expect(DEFAULT_SETTINGS.statTolerance).toBe(0.9);
+    expect(DEFAULT_SETTINGS.searchMode).toBe("normal");
     expect(overlaySizeForFont("large").width).toBeGreaterThanOrEqual(1000);
     expect(stepFontSize("large", 1)).toBe("xlarge");
   });
@@ -186,7 +217,9 @@ describe("字體與預設顯示", () => {
       mascotSkin: "robot",
       mascotAutoHideSec: 8,
       mascotPosition: "bottom-left",
+      searchMode: "base",
     });
+    expect(clean.searchMode).toBe("base");
     expect(clean.fontSize).toBe("xlarge");
     expect(clean.priceView).toBe("overlay");
     expect(clean.mascotSkin).toBe("robot");

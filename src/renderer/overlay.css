@@ -53,6 +53,24 @@ header {
   min-width: 0;
 }
 .header-actions { display: flex; gap: 6px; align-items: center; -webkit-app-region: no-drag; }
+.mode-toggle {
+  display: flex;
+  gap: 0;
+  -webkit-app-region: no-drag;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.mode-toggle button {
+  font-size: calc(var(--font) * 0.82);
+  padding: 4px 12px;
+  color: var(--muted);
+}
+.mode-toggle button.active {
+  background: #3a2d16;
+  color: var(--gold);
+  font-weight: 800;
+}
 .title {
   font-size: calc(var(--font) * 1.25);
   color: var(--gold);
@@ -201,6 +219,15 @@ button.relax-btn { background: #6a5334; color: var(--gold); }
 }
 .sell-right .equiv { text-align: right; }
 .sell-extra { grid-column: 1 / -1; }
+.ilvl-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: calc(var(--font) * 0.88);
+}
+.ilvl-filter input[type="number"] { width: 4.6em; }
 
 .section {
   border: 1px solid #3a2e22;

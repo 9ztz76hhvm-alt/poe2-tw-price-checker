@@ -43,6 +43,7 @@ export function sanitizeSettings(input: AppSettings): AppSettings {
     fontSize: normalizeFontSize(input.fontSize),
     showListingDetails: Boolean(input.showListingDetails),
     priceView: normalizePriceView(input.priceView),
+    searchMode: input.searchMode === "base" ? "base" : "normal",
     mascotSkin: normalizeMascotSkin(input.mascotSkin),
     mascotAutoHideSec: normalizeAutoHideSec(input.mascotAutoHideSec),
     mascotSize: normalizeMascotSize(input.mascotSize),

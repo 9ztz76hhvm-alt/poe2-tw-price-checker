@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld("poe2", {
   closeOverlay: () => ipcRenderer.send("overlay:close"),
   openTrade: (url: string) => ipcRenderer.send("overlay:open-trade", url),
   research: (filters: unknown) => ipcRenderer.invoke("overlay:research", filters),
+  setSearchMode: (mode: string) => ipcRenderer.invoke("overlay:set-search-mode", mode),
   relaxSearch: () => ipcRenderer.invoke("overlay:relax"),
   setSort: (sort: unknown) => ipcRenderer.invoke("overlay:set-sort", sort),
   setFontSize: (fontSize: string) => ipcRenderer.invoke("ui:set-font", fontSize),

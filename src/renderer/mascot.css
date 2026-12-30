@@ -48,7 +48,7 @@ html, body {
 
 .bubble {
   position: relative;
-  max-width: 460px;
+  max-width: 520px;
   min-width: 270px;
   background: #fffaf3;
   border: 1px solid #eadfce;
@@ -70,6 +70,12 @@ html, body {
   transform: rotate(-45deg);
 }
 .speech { line-height: 1.45; }
+.speech .mode-line {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: calc(var(--font) * 0.82);
+  font-weight: 700;
+}
 .speech .lead { margin: 0 0 8px; }
 .speech .price-line { margin: 0 0 8px; }
 .speech .num {
@@ -101,9 +107,13 @@ html, body {
   font-weight: 700;
 }
 .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.actions button[data-open], .actions button[data-relax], .actions button[data-install], .actions button[data-download] {
+.actions button[data-open], .actions button[data-relax], .actions button[data-install], .actions button[data-download], .actions button[data-mode] {
   color: #5b3ea8;
   background: #f3e9ff;
+}
+.actions button[data-mode].active {
+  color: #f4fff2;
+  background: #3f8f4a;
 }
 
 .idle-eyes, .think-eyes, .happy-eyes, .sorry-eyes { display: none; }

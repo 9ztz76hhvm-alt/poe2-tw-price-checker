@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCatalog } from "../src/shared/catalog";
-import { defaultSearchFilters } from "../src/shared/filters";
+import { defaultSearchFilters, resolveSearchMode } from "../src/shared/filters";
 import { parseItemText } from "../src/shared/parser";
 import { buildTradeQuery } from "../src/shared/query";
 import { DEFAULT_SETTINGS } from "../src/shared/defaults";
@@ -214,6 +214,50 @@ describe("物品條件開關", () => {
     matched!.enabled = false;
     const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
     expect(statIds(built)).not.toContain(matched!.statId);
+  });
+
+  it("魔法裝預設進底材模式，只查同底材魔法裝並帶物品等級下限", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "magic-spear.txt"), "utf8"));
+    expect(resolveSearchMode(item, DEFAULT_SETTINGS)).toBe("base");
+    const filters = defaultSearchFilters(item, DEFAULT_SETTINGS);
+    expect(filters.searchMode).toBe("base");
+    expect(filters.itemLevel).toEqual({ enabled: true, min: 54 });
+    expect(filters.corrupted).toBe("false");
+    expect(filters.quality.enabled).toBe(false);
+    expect(filters.mods.every((mod) => !mod.statId || mod.enabled)).toBe(true);
+    const query = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters).body.query as {
+      type?: string;
+      filters: {
+        type_filters: { filters: { rarity?: { option: string }; ilvl?: { min?: number }; quality?: unknown } };
+        misc_filters: { filters: { corrupted?: { option: string } } };
+      };
+    };
+    expect(query.type).toBe("分支長矛");
+    expect(query.filters.type_filters.filters.rarity).toEqual({ option: "magic" });
+    expect(query.filters.type_filters.filters.ilvl).toEqual({ min: 54 });
+    expect(query.filters.type_filters.filters.quality).toBeUndefined();
+    expect(query.filters.misc_filters.filters.corrupted).toEqual({ option: "false" });
+  });
+
+  it("稀有裝可手動切到底材，仍只查魔法且保留詞綴條件", () => {
+    const item = itemFrom(readFileSync(join(fixtureDir, "rare-ring.txt"), "utf8"));
+    expect(resolveSearchMode(item, DEFAULT_SETTINGS)).toBe("normal");
+    expect(resolveSearchMode(item, { searchMode: "base" })).toBe("base");
+    const filters = defaultSearchFilters(item, { ...DEFAULT_SETTINGS, searchMode: "base" }, "base");
+    const built = buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters);
+    const query = built.body.query as {
+      type?: string;
+      name?: string;
+      filters: { type_filters: { filters: { rarity?: { option: string }; ilvl?: { min?: number } } } };
+    };
+    expect(filters.searchMode).toBe("base");
+    expect(query.type).toBe("金光戒指");
+    expect(query.name).toBeUndefined();
+    expect(query.filters.type_filters.filters.rarity).toEqual({ option: "magic" });
+    expect(query.filters.type_filters.filters.ilvl?.min).toBe(item.itemLevel);
+    expect(statIds(built).length).toBeGreaterThan(0);
+    filters.mods[0].enabled = false;
+    expect(statIds(buildTradeQuery(item, catalog, DEFAULT_SETTINGS, filters))).not.toContain(filters.mods[0].statId);
   });
 
   it("寶石預設帶等級與品質，裝備品質仍保持關閉", () => {

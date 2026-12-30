@@ -38,6 +38,7 @@ export type SortDir = "asc" | "desc";
 export type ListingView = "grouped" | "unified";
 export type FontSize = "small" | "medium" | "large" | "xlarge";
 export type PriceView = "mascot" | "overlay";
+export type SearchMode = "normal" | "base";
 export type MascotSkin = "girl" | "robot";
 export type MascotSize = "small" | "medium" | "large";
 export type MascotPosition = "bottom-right" | "bottom-left" | "top-right" | "top-left";
@@ -164,6 +165,7 @@ export interface SearchFilters {
   indexed: ListingAge;
   collapse: boolean;
   baseMode: BaseMode;
+  searchMode: SearchMode;
   rarityEnabled: boolean;
   itemLevel: RangeFilter;
   quality: RangeFilter;
@@ -254,6 +256,7 @@ export interface SellPriceLine {
 
 export interface SellSummary {
   source: "listings" | "exchange" | "none";
+  searchMode: SearchMode;
   comparableCount: number;
   fewListings: boolean;
   noIdentical: boolean;
@@ -314,6 +317,7 @@ export interface AppSettings {
   fontSize: FontSize;
   showListingDetails: boolean;
   priceView: PriceView;
+  searchMode: SearchMode;
   mascotSkin: MascotSkin;
   mascotAutoHideSec: number;
   mascotSize: MascotSize;

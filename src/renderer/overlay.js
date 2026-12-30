@@ -9,6 +9,7 @@ const openTradeBtn = document.getElementById("open-trade");
 const detailsToggle = document.getElementById("details-toggle");
 const closeBtn = document.getElementById("close");
 const currencyBtn = document.getElementById("currency");
+const modeToggle = document.getElementById("mode-toggle");
 
 let currentTradeUrl = "";
 let currentResult = null;
@@ -32,6 +33,23 @@ detailsToggle.addEventListener("click", async () => {
 });
 closeBtn.addEventListener("click", () => window.poe2.closeOverlay());
 currencyBtn.addEventListener("click", () => window.poe2.openCurrencyPanel());
+modeToggle.querySelectorAll("button").forEach((button) => {
+  button.addEventListener("click", async () => {
+    const mode = button.getAttribute("data-mode") === "base" ? "base" : "normal";
+    if ((currentFilters && currentFilters.searchMode) === mode) return;
+    modeToggle.querySelectorAll("button").forEach((entry) => {
+      entry.disabled = true;
+    });
+    try {
+      const next = await window.poe2.setSearchMode(mode);
+      if (next) renderResult(next, false);
+    } finally {
+      modeToggle.querySelectorAll("button").forEach((entry) => {
+        entry.disabled = false;
+      });
+    }
+  });
+});
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") window.poe2.closeOverlay();
   if ((event.ctrlKey || event.metaKey) && (event.key === "=" || event.key === "+" || event.key === "-" || event.key === "_")) {
@@ -55,6 +73,7 @@ window.poe2.onOverlayState((payload) => {
     subtitleEl.textContent = "台服 · 只比對詞綴相同的掛單";
     footerEl.hidden = true;
     currentTradeUrl = "";
+    renderModeToggle(currentFilters);
     headlineEl.innerHTML = `<p class="status-line muted">${escapeHtml(payload.message || "查詢中…")}</p>`;
     resultsEl.innerHTML = `<div class="skeleton">正在查台服市集，左邊條件欄會留在原位。</div>`;
     return;
@@ -88,7 +107,9 @@ function renderResult(result, searching) {
   const name = item.displayName || item.name || "查價結果";
   const base = item.baseType && item.baseType !== name ? ` · ${item.baseType}` : "";
   titleEl.textContent = `${name}${base}`;
-  subtitleEl.textContent = `台服 · ${result.league || "市集"} · ${result.relaxed ? "已放寬條件" : "只比對詞綴相同的掛單"}`;
+  const baseCraft = (result.filters && result.filters.searchMode) === "base";
+  subtitleEl.textContent = `台服 · ${result.league || "市集"} · ${result.relaxed ? "已放寬條件" : baseCraft ? "只查同底材、同詞綴的魔法裝" : "只比對詞綴相同的掛單"}`;
+  renderModeToggle(result.filters, item);
   renderHeadline(result, searching);
   renderFiltersIfNeeded(item, currentFilters);
   renderListingsOnly();
@@ -104,13 +125,14 @@ function renderHeadline(result, searching) {
   const parts = [];
   parts.push(`<p class="status-line muted" id="search-status">${searching ? "正在依目前條件重查…" : ""}</p>`);
   const count = sell.comparableCount || result.total || 0;
+  const countLabel = (result.filters && result.filters.searchMode) === "base" ? `同底材魔法裝 ${count} 筆` : `詞綴相同 ${count} 筆`;
   if (sell.source === "none" || sell.noIdentical) {
-    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">市場最低價（詞綴相同 ${count} 筆）</div><div class="big">沒有一模一樣的掛單</div>`);
+    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">市場最低價（${countLabel}）</div><div class="big">${(result.filters && result.filters.searchMode) === "base" ? "沒有同底材的魔法裝" : "沒有一模一樣的掛單"}</div>`);
     parts.push(`<p class="sell-meta">沒有自動放寬條件。</p></div>`);
     if (sell.offerRelax) parts.push(`<div class="sell-right"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
     parts.push(`</div>`);
   } else {
-    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">市場最低價（詞綴相同 ${count} 筆）</div>`);
+    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">市場最低價（${countLabel}）</div>`);
     parts.push(`<div class="big">${escapeHtml(sell.lowestText || "—")}</div>`);
     if (sell.lowestEquivalentText) {
       parts.push(`<div class="equiv">${escapeHtml(sell.lowestEquivalentText)}</div>`);
@@ -159,8 +181,10 @@ function renderHeadline(result, searching) {
 
 function renderFiltersIfNeeded(item, filters) {
   const signature = JSON.stringify({
+    searchMode: filters.searchMode,
     corrupted: filters.corrupted,
     sockets: filters.runeSockets,
+    itemLevel: filters.itemLevel,
     mods: (filters.mods || []).map((mod) => [mod.key, mod.enabled, mod.min, mod.max]),
   });
   if (signature === filterSignature && filtersEl.querySelector("[data-mod-enabled-input], #corrupted")) return;
@@ -208,8 +232,25 @@ function renderMainFilters(item, filters) {
       <input id="runeSockets-count" type="number" min="0" value="${sockets.min ?? item.runeSockets ?? 0}"/>
     </label>`);
   }
+  if (filters.searchMode === "base") {
+    const ilvl = filters.itemLevel || { enabled: false };
+    parts.push(`<label class="ilvl-filter"><input id="itemLevel-enabled" type="checkbox" ${ilvl.enabled ? "checked" : ""}/> 物品等級
+      <input id="itemLevel-min" type="number" value="${ilvl.min ?? ""}" placeholder="下限" title="物品等級下限"/>
+      <input id="itemLevel-max" type="number" value="${ilvl.max ?? ""}" placeholder="上限" title="物品等級上限"/>
+    </label>`);
+  }
   parts.push("</div>");
   return parts.join("");
+}
+
+function renderModeToggle(filters, item) {
+  if (!modeToggle) return;
+  const equipment = item ? item.rarity !== "gem" && item.rarity !== "currency" && !/換界石|引路石/.test(`${item.itemClass || ""} ${item.baseType || ""}`) : Boolean(filters);
+  modeToggle.hidden = !equipment;
+  const mode = filters && filters.searchMode === "base" ? "base" : "normal";
+  modeToggle.querySelectorAll("button").forEach((button) => {
+    button.classList.toggle("active", button.getAttribute("data-mode") === mode);
+  });
 }
 
 function renderListingsOnly() {
@@ -299,7 +340,7 @@ function renderAdvanced(item, filters, sort, result) {
     ["class", "同物品種類"],
   ]));
   parts.push(`<label class="check"><input id="rarityEnabled" type="checkbox" ${filters.rarityEnabled ? "checked" : ""}/> 限定稀有度</label>`);
-  parts.push(rangeField("itemLevel", "物品等級", filters.itemLevel));
+  if (filters.searchMode !== "base") parts.push(rangeField("itemLevel", "物品等級", filters.itemLevel));
   if (item.rarity === "gem" || String(item.itemClass || "").includes("寶石")) {
     parts.push(rangeField("gemLevel", "寶石等級", filters.gemLevel));
     parts.push(rangeField("gemQuality", "寶石品質", filters.gemQuality));

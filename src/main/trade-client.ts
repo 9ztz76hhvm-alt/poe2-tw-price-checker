@@ -146,6 +146,8 @@ export class TradeClient {
           ? "市場上沒有一模一樣詞綴的掛單。沒有自動放寬條件。"
           : `一模一樣詞綴的掛單很少，只有 ${search.total} 筆。沒有自動放寬條件。`,
       );
+    } else if (activeFilters.searchMode === "base") {
+      notes.push("這次只查同底材、同詞綴的魔法裝，物品等級預設不低於這件。");
     } else {
       notes.push("這次只計算同基底、詞綴也接近的掛單。");
     }
@@ -160,6 +162,7 @@ export class TradeClient {
       relaxed,
       usedStatCount: built.usedStats.length,
       panel: currencyPanel,
+      searchMode: activeFilters.searchMode,
     });
 
     return {

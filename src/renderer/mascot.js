@@ -49,6 +49,10 @@ function render(payload) {
 
 function actionButtons(payload) {
   const parts = [];
+  if (payload.searchMode) {
+    parts.push(`<button type="button" data-mode="normal" class="${payload.searchMode === "normal" ? "active" : ""}">一般</button>`);
+    parts.push(`<button type="button" data-mode="base" class="${payload.searchMode === "base" ? "active" : ""}">底材</button>`);
+  }
   if (payload.offerRelax) parts.push(`<button type="button" data-relax="1">放寬條件</button>`);
   if (payload.updateReady) parts.push(`<button type="button" data-install="1">重新啟動並更新</button>`);
   if (payload.updateDownload) parts.push(`<button type="button" data-download="1">打開下載頁</button>`);
@@ -69,6 +73,8 @@ function bindActions() {
       if (button.dataset.copy) {
         await window.poe2.copyText(button.dataset.copy);
         button.textContent = "已複製";
+      } else if (button.dataset.mode) {
+        window.poe2.setSearchMode(button.dataset.mode);
       } else if (button.dataset.relax) {
         window.poe2.relaxSearch();
       } else if (button.dataset.install) {

@@ -1,4 +1,4 @@
-import type { CurrencyPanel, ExchangeQuote, PriceGroup, PriceListing, SellSummary } from "./types";
+import type { CurrencyPanel, ExchangeQuote, PriceGroup, PriceListing, SearchMode, SellSummary } from "./types";
 
 export const FEW_LISTING_COUNT = 3;
 export const SELL_RULE =
@@ -44,8 +44,11 @@ export function shouldOfferRelax(total: number, usedStatCount: number, alreadyRe
   return !alreadyRelaxed && usedStatCount > 0 && total < FEW_LISTING_COUNT;
 }
 
-export function relaxChangeList(modTexts: string[]): string[] {
-  const changes = ["不再要求每一條詞綴都接近這件物品", "改查同基底或同一件傳奇，並保留稀有度與其他物品條件"];
+export function relaxChangeList(modTexts: string[], searchMode: SearchMode = "normal"): string[] {
+  const changes =
+    searchMode === "base"
+      ? ["不再要求每一條詞綴都接近這件物品", "仍只查同底材的魔法裝，並保留物品等級與未汙染"]
+      : ["不再要求每一條詞綴都接近這件物品", "改查同基底或同一件傳奇，並保留稀有度與其他物品條件"];
   if (modTexts.length) {
     changes.push(`取消的詞綴：${modTexts.join("、")}`);
   }
@@ -61,7 +64,9 @@ export function buildSellSummary(input: {
   relaxed: boolean;
   usedStatCount: number;
   panel?: CurrencyPanel | null;
+  searchMode?: SearchMode;
 }): SellSummary {
+  const searchMode = input.searchMode === "base" ? "base" : "normal";
   const comparableCount = input.total || 0;
   const fewListings = comparableCount > 0 && comparableCount < FEW_LISTING_COUNT;
   const noIdentical = comparableCount === 0 && !input.itemIsCurrency;
@@ -74,6 +79,7 @@ export function buildSellSummary(input: {
     const suggestedText = priceText(suggested, best.haveName);
     return finishSummary({
       source: "exchange",
+      searchMode,
       comparableCount,
       fewListings,
       noIdentical: false,
@@ -103,6 +109,7 @@ export function buildSellSummary(input: {
   if (!ranked.length) {
     return finishSummary({
       source: "none",
+      searchMode,
       comparableCount,
       fewListings,
       noIdentical: noIdentical || comparableCount === 0,
@@ -139,6 +146,7 @@ export function buildSellSummary(input: {
 
   return finishSummary({
     source: "listings",
+    searchMode,
     comparableCount,
     fewListings,
     noIdentical: false,
@@ -270,15 +278,27 @@ export function sellSpeech(
     | "suggestedText"
     | "relaxed"
   > &
-    Partial<Pick<SellSummary, "lowestEquivalentText" | "suggestedEquivalentText">>,
+    Partial<Pick<SellSummary, "lowestEquivalentText" | "suggestedEquivalentText" | "searchMode">>,
 ): string {
+  const baseCraft = summary.searchMode === "base";
   if (summary.noIdentical || summary.source === "none") {
+    if (baseCraft) {
+      return summary.relaxed
+        ? "放寬之後還是沒找到同底材的魔法裝。"
+        : "市場上沒有同底材、同詞綴的魔法裝。";
+    }
     return summary.relaxed
       ? "放寬之後還是沒找到可以對照的掛單。"
       : "市場上沒有一模一樣詞綴的掛單。";
   }
   const lowest = spokenPrice(summary.lowestText, summary.lowestEquivalentText || "");
   const suggested = spokenPrice(summary.suggestedText, summary.suggestedEquivalentText || "");
+  if (baseCraft) {
+    if (summary.fewListings) {
+      return `同底材、同詞綴的魔法裝很少，只有 ${summary.comparableCount} 筆～最低賣 ${lowest}，建議掛 ${suggested}。`;
+    }
+    return `同底材、同詞綴的魔法裝有 ${summary.comparableCount} 筆～最低賣 ${lowest}，建議掛 ${suggested} 就能快賣！`;
+  }
   if (summary.fewListings) {
     return `詞綴一模一樣的很少，只有 ${summary.comparableCount} 筆～最低賣 ${lowest}，建議掛 ${suggested}。`;
   }

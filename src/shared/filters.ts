@@ -8,6 +8,7 @@ import type {
   PseudoFilter,
   RangeFilter,
   SearchFilters,
+  SearchMode,
 } from "./types";
 
 export const KIND_LABELS: Record<ModKind, string> = {
@@ -124,12 +125,30 @@ export function defaultModRange(mod: ParsedMod, tolerance: number): { min?: numb
   return { min };
 }
 
+export function supportsBaseMode(item: ParsedItem): boolean {
+  return isEquipment(item) && !isGem(item) && !isWaystone(item) && item.rarity !== "currency";
+}
+
+export function resolveSearchMode(
+  item: ParsedItem,
+  settings: Pick<AppSettings, "searchMode">,
+  requested?: SearchMode,
+): SearchMode {
+  if (!supportsBaseMode(item)) return "normal";
+  if (requested === "base" || requested === "normal") return requested;
+  if (item.rarity === "magic") return "base";
+  return settings.searchMode === "base" ? "base" : "normal";
+}
+
 export function defaultSearchFilters(
   item: ParsedItem,
-  settings: Pick<AppSettings, "status" | "includeRareStats" | "statTolerance">,
+  settings: Pick<AppSettings, "status" | "includeRareStats" | "statTolerance" | "searchMode">,
+  searchMode?: SearchMode,
 ): SearchFilters {
   const waystone = isWaystone(item);
   const gem = isGem(item);
+  const mode = resolveSearchMode(item, settings, searchMode);
+  const baseCraft = mode === "base";
   const matchMods =
     settings.includeRareStats &&
     item.identified &&
@@ -159,11 +178,12 @@ export function defaultSearchFilters(
     indexed: "",
     collapse: false,
     baseMode: "base",
+    searchMode: mode,
     rarityEnabled: true,
-    itemLevel: emptyRange(item.itemLevel, false),
+    itemLevel: emptyRange(item.itemLevel, baseCraft),
     quality: emptyRange(item.quality, false),
     runeSockets: socketRange(item),
-    corrupted: item.corrupted ? "true" : "false",
+    corrupted: baseCraft ? "false" : item.corrupted ? "true" : "false",
     gemLevel: emptyRange(item.gemLevel, Boolean(gem && item.gemLevel)),
     gemQuality: emptyRange(item.quality, Boolean(gem && item.quality != null)),
     waystoneTier: item.waystoneTier

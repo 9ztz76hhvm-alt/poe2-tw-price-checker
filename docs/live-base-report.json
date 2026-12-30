@@ -1,0 +1,68 @@
+[
+  {
+    "name": "live-magic-ring",
+    "item": "冰雹的神技之金光戒指",
+    "rarity": "magic",
+    "searchMode": "base",
+    "itemLevelMin": 79,
+    "corrupted": "false",
+    "qualityEnabled": false,
+    "queryRarity": "magic",
+    "queryIlvl": {
+      "min": 79
+    },
+    "appTotal": 2,
+    "officialTotal": 2,
+    "appLowest": "1 機會石",
+    "appSuggested": "1 機會石",
+    "officialHeadlineLowest": 1,
+    "officialHeadlineCurrency": "chance",
+    "speech": "同底材、同詞綴的魔法裝很少，只有 2 筆～最低賣 1 機會石，建議掛 1 機會石。",
+    "listingMismatches": 0,
+    "relaxed": false
+  },
+  {
+    "name": "live-magic-amulet",
+    "item": "赤紅項鍊 監督者之",
+    "rarity": "magic",
+    "searchMode": "base",
+    "itemLevelMin": 81,
+    "corrupted": "false",
+    "qualityEnabled": false,
+    "queryRarity": "magic",
+    "queryIlvl": {
+      "min": 81
+    },
+    "appTotal": 9,
+    "officialTotal": 9,
+    "appLowest": "10 崇高石",
+    "appSuggested": "1 神聖石",
+    "officialHeadlineLowest": 10,
+    "officialHeadlineCurrency": "exalted",
+    "speech": "同底材、同詞綴的魔法裝有 9 筆～最低賣 10 崇高石（約 0.01 神聖石），建議掛 1 神聖石 就能快賣！",
+    "listingMismatches": 0,
+    "relaxed": false
+  },
+  {
+    "name": "live-magic-spear",
+    "item": "宏偉長矛 幻影之",
+    "rarity": "magic",
+    "searchMode": "base",
+    "itemLevelMin": 81,
+    "corrupted": "false",
+    "qualityEnabled": false,
+    "queryRarity": "magic",
+    "queryIlvl": {
+      "min": 81
+    },
+    "appTotal": 4,
+    "officialTotal": 4,
+    "appLowest": "2 崇高石",
+    "appSuggested": "1 混沌石",
+    "officialHeadlineLowest": 2,
+    "officialHeadlineCurrency": "exalted",
+    "speech": "同底材、同詞綴的魔法裝有 4 筆～最低賣 2 崇高石，建議掛 1 混沌石（約 50 崇高石） 就能快賣！",
+    "listingMismatches": 0,
+    "relaxed": false
+  }
+]

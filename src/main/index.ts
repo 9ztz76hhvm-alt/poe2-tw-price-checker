@@ -17,13 +17,13 @@ import {
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeFontSize, overlaySizeForFont } from "../shared/font";
-import { enabledModTexts, relaxFilters } from "../shared/filters";
+import { defaultSearchFilters, enabledModTexts, relaxFilters } from "../shared/filters";
+import { looksLikeItemText, parseItemText } from "../shared/parser";
 import { prettyHotkey, tradeOpenTarget, tradeSearchHomeUrl, validateHotkeyPair } from "../shared/hotkeys";
 import { friendlyMascotError, mascotWindowSize } from "../shared/mascot";
-import { looksLikeItemText } from "../shared/parser";
 import { relaxChangeList } from "../shared/sell";
 import { groupAndSortListings, normalizeSort } from "../shared/sort";
-import type { AppSettings, PriceCheckResult, SearchFilters, SortPreference } from "../shared/types";
+import type { AppSettings, PriceCheckResult, SearchFilters, SearchMode, SortPreference } from "../shared/types";
 import { titleLooksLikeGame } from "../shared/window-title";
 import { logDirectory, logFilePath, logLine } from "./log";
 import { loadSettings, saveSettings } from "./settings";
@@ -399,6 +399,7 @@ function mascotFromCheck(payload: { status: string; message?: string; result?: P
     html,
     copyText: sell.copyText,
     offerRelax: sell.offerRelax,
+    searchMode: sell.searchMode || result.filters?.searchMode || "normal",
     updateReady: update.status === "ready",
     updateDownload: update.status === "portable-available",
     updateMessage: update.status === "ready" ? "新版本好了，重新啟動就更新" : "",
@@ -407,7 +408,8 @@ function mascotFromCheck(payload: { status: string; message?: string; result?: P
 
 function sellSpeechHtml(sell: PriceCheckResult["sell"]): string {
   if (sell.noIdentical || sell.source === "none") {
-    return `${escapeHtml(sell.speech)}<span class="hint">點我看完整明細 ▸</span>`;
+    const mode = sell.searchMode === "base" ? "底材" : "一般";
+    return `<p class="mode-line">目前：${mode}</p>${escapeHtml(sell.speech)}<span class="hint">點我看完整明細 ▸</span>`;
   }
   const lowest = `<span class="num">${escapeHtml(sell.lowestText)}</span>`;
   const suggested = `<span class="num good">${escapeHtml(sell.suggestedText)}</span>`;
@@ -416,10 +418,15 @@ function sellSpeechHtml(sell: PriceCheckResult["sell"]): string {
   const copy = sell.copyText
     ? ` <button type="button" class="copy-inline" data-copy="${escapeHtml(sell.copyText)}">複製</button>`
     : "";
-  const lead = sell.fewListings
-    ? `詞綴一模一樣的很少，只有 <span class="num">${sell.comparableCount}</span> 筆～`
-    : `詞綴一模一樣的有 <span class="num">${sell.comparableCount}</span> 筆～`;
-  return `<p class="lead">${lead}</p><p class="price-line">最低賣 ${lowest}${lowestEquiv}</p><p>建議掛 ${suggested}${suggestedEquiv}${copy} 就能快賣！</p><span class="hint">點我看完整明細 ▸</span>`;
+  const lead = sell.searchMode === "base"
+    ? sell.fewListings
+      ? `同底材、同詞綴的魔法裝很少，只有 <span class="num">${sell.comparableCount}</span> 筆～`
+      : `同底材、同詞綴的魔法裝有 <span class="num">${sell.comparableCount}</span> 筆～`
+    : sell.fewListings
+      ? `詞綴一模一樣的很少，只有 <span class="num">${sell.comparableCount}</span> 筆～`
+      : `詞綴一模一樣的有 <span class="num">${sell.comparableCount}</span> 筆～`;
+  const mode = sell.searchMode === "base" ? "底材" : "一般";
+  return `<p class="mode-line">目前：${mode}</p><p class="lead">${lead}</p><p class="price-line">最低賣 ${lowest}${lowestEquiv}</p><p>建議掛 ${suggested}${suggestedEquiv}${copy} 就能快賣！</p><span class="hint">點我看完整明細 ▸</span>`;
 }
 
 function escapeHtml(value: string): string {
@@ -539,6 +546,7 @@ async function runPriceCheck(explicitText?: string): Promise<PriceCheckResult | 
     }
     lastItemText = text;
     const result = await trade.checkClipboardText(text);
+    rememberSearchMode(result);
     lastPriceResult = result;
     const wait = Math.max(0, 700 - (Date.now() - started));
     if (wait) await delay(wait);
@@ -567,9 +575,29 @@ async function checkClipboardText(): Promise<void> {
   await runPriceCheck(text);
 }
 
+function rememberSearchMode(result: PriceCheckResult): void {
+  const mode = result.filters?.searchMode === "base" ? "base" : "normal";
+  if (settings.searchMode === mode) return;
+  settings = saveSettings({ ...settings, searchMode: mode });
+  broadcastUiSettings();
+}
+
+async function setSearchMode(mode: SearchMode): Promise<PriceCheckResult | null> {
+  settings = saveSettings({ ...settings, searchMode: mode });
+  broadcastUiSettings();
+  if (!lastItemText) return null;
+  await trade.ensureData();
+  const item = parseItemText(lastItemText, trade.getCatalog());
+  const filters = defaultSearchFilters(item, settings, mode);
+  lastRelaxed = false;
+  lastRelaxChanges = [];
+  return researchWithFilters(filters, false, []);
+}
+
 async function researchWithFilters(filters: SearchFilters, relaxed = lastRelaxed, relaxChanges = lastRelaxChanges) {
   if (!lastItemText) throw new Error("還沒有可重查的物品。");
   const result = await trade.checkClipboardText(lastItemText, filters, { relaxed, relaxChanges });
+  rememberSearchMode(result);
   lastPriceResult = result;
   lastRelaxed = relaxed;
   lastRelaxChanges = relaxChanges;
@@ -771,9 +799,10 @@ function setupIpc(): void {
   ipcMain.on("currency:open", () => showCurrencyPanel());
   ipcMain.handle("currency:get", async (_event, force: boolean) => refreshCurrencyPanel(Boolean(force)));
   ipcMain.handle("overlay:research", async (_event, filters: SearchFilters) => researchWithFilters(filters, false, []));
+  ipcMain.handle("overlay:set-search-mode", async (_event, mode: string) => setSearchMode(mode === "base" ? "base" : "normal"));
   ipcMain.handle("overlay:relax", async () => {
     if (!lastPriceResult) throw new Error("還沒有可放寬的查詢。");
-    const changes = relaxChangeList(enabledModTexts(lastPriceResult.filters));
+    const changes = relaxChangeList(enabledModTexts(lastPriceResult.filters), lastPriceResult.filters.searchMode);
     return researchWithFilters(relaxFilters(lastPriceResult.filters), true, changes);
   });
   ipcMain.handle("overlay:set-sort", async (_event, sort: SortPreference) => {
@@ -909,7 +938,7 @@ async function captureScreenshots(dir: string): Promise<number> {
 `;
   try {
     const previousFont = settings;
-    settings = saveSettings({ ...settings, fontSize: "large", priceView: "mascot" });
+    settings = saveSettings({ ...settings, fontSize: "large", priceView: "mascot", searchMode: "normal" });
     applySettingsSideEffects(previousFont);
     sendMascot({ mood: "idle", text: "" });
     await delay(400);
@@ -958,6 +987,28 @@ async function captureScreenshots(dir: string): Promise<number> {
     await captureWindow(overlay, join(dir, "overlay-font-xlarge.png"));
     await captureWindow(settingsWindow, join(dir, "settings-xlarge.png"));
     await captureWindow(mascot, join(dir, "mascot-font-xlarge.png"));
+
+    const previousMode = settings;
+    settings = saveSettings({ ...settings, fontSize: "large", searchMode: "normal" });
+    applySettingsSideEffects(previousMode);
+    const magic = `物品種類: 項鍊
+稀有度: 魔法
+圍城的附魔者之赤紅項鍊
+赤紅項鍊
+--------
+物品等級: 80
+--------
+3.1每秒生命回復 (implicit)
+增加43%護甲值
++2全部法術技能等級
+`;
+    clipboard.writeText(magic);
+    await checkClipboardText();
+    await delay(500);
+    await captureWindow(mascot, join(dir, "mascot-base-mode.png"));
+    if (lastOverlayPayload) sendOverlay(lastOverlayPayload, { reposition: true });
+    await delay(500);
+    await captureWindow(overlay, join(dir, "overlay-base-mode.png"));
     return 0;
   } catch (error) {
     logLine("截圖失敗", error instanceof Error ? error.message : String(error));
@@ -1049,6 +1100,7 @@ if (!gotLock) {
       return;
     }
     if (smokeMode) {
+      settings = saveSettings({ ...settings, searchMode: "normal" });
       overlayPinned = true;
       const code = await runSmokeTest({
         hotkeyOk,

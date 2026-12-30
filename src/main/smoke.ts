@@ -89,6 +89,7 @@ interface SmokeReport {
   filterToggleOk: boolean;
   groupedSortOk: boolean;
   headlineConvertedOk: boolean;
+  baseModeOk: boolean;
   tradeHotkeyRegistered: boolean;
   tradeHotkey: string;
   tradeOpenOk: boolean;
@@ -221,6 +222,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     filterToggleOk: false,
     groupedSortOk: false,
     headlineConvertedOk: false,
+    baseModeOk: false,
     tradeHotkeyRegistered: ctx.tradeHotkeyRegistered,
     tradeHotkey: ctx.getTradeHotkey(),
     tradeOpenOk: false,
@@ -380,6 +382,44 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       }
     }
 
+    clipboard.writeText(`物品種類: 長矛
+稀有度: 魔法
+狠毒的成熟之分支長矛
+--------
+物品等級: 54
+--------
+增加99%物理傷害
+增加11%攻擊速度
+`);
+    await ctx.checkClipboardText();
+    ctx.openFullOverlay();
+    await delay(400);
+    const magicResult = ctx.getLastResult();
+    const magicQuery = magicResult?.querySummary || [];
+    report.baseModeOk = Boolean(
+      magicResult?.item.rarity === "magic" &&
+        magicResult.filters.searchMode === "base" &&
+        magicResult.filters.itemLevel.enabled &&
+        magicResult.filters.itemLevel.min === 54 &&
+        magicResult.filters.corrupted === "false" &&
+        magicResult.filters.quality.enabled === false &&
+        magicResult.relaxed === false &&
+        magicQuery.some((line) => line.includes("魔法")) &&
+        magicResult.sell?.speech.includes("同底材"),
+    );
+    if (!report.baseModeOk) {
+      report.errors.push("魔法裝沒有自動進入底材模式，或沒有帶物品等級與未汙染條件");
+    }
+    const magicCheapest = [...(magicResult?.listings || [])]
+      .filter((listing) => listing.convertedAmount != null)
+      .sort((a, b) => (a.convertedAmount || 0) - (b.convertedAmount || 0))[0];
+    if (magicCheapest && magicResult?.sell) {
+      if (magicResult.sell.headlineCurrency !== magicCheapest.currency || magicResult.sell.lowestAmount !== magicCheapest.amount) {
+        report.baseModeOk = false;
+        report.errors.push("底材模式標題沒有用換算後最便宜的掛單");
+      }
+    }
+
     const opened = await ctx.openTradeSearch(SAMPLE_ITEM);
     report.tradeOpenOk = Boolean(opened.startsWith("https://pathofexile.tw/trade2/search/poe2/") && opened.split("/").length >= 8);
     if (!report.tradeOpenOk) {
@@ -454,6 +494,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.noSilentRelaxOk &&
     report.groupedSortOk &&
     report.headlineConvertedOk &&
+    report.baseModeOk &&
     report.tradeHotkeyRegistered &&
     report.tradeOpenOk &&
     report.tradeHomeOk &&

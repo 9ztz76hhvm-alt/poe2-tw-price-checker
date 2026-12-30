@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontSize: "large",
   showListingDetails: false,
   priceView: "mascot",
+  searchMode: "normal",
   mascotSkin: "girl",
   mascotAutoHideSec: 12,
   mascotSize: "medium",

@@ -21,7 +21,7 @@ const EQUIPMENT_RARITIES = new Set(["normal", "magic", "rare", "unique"]);
 export function buildTradeQuery(
   item: ParsedItem,
   catalog: Catalog,
-  settings: Pick<AppSettings, "status" | "includeRareStats" | "statTolerance">,
+  settings: Pick<AppSettings, "status" | "includeRareStats" | "statTolerance" | "searchMode">,
   searchFilters?: SearchFilters,
 ): BuiltQuery {
   const filtersState = searchFilters || defaultSearchFilters(item, settings);
@@ -38,12 +38,14 @@ export function buildTradeQuery(
     stats: [{ type: "and", filters: [] as SearchFilterStat[] }],
   };
 
-  if (item.rarity === "unique" && item.identified && item.name) {
+  const baseCraft = filtersState.searchMode === "base";
+
+  if (!baseCraft && item.rarity === "unique" && item.identified && item.name) {
     query.name = item.name;
     summary.push(`傳奇：${item.name}`);
   }
 
-  if (filtersState.baseMode === "class") {
+  if (!baseCraft && filtersState.baseMode === "class") {
     const category = categoryForItem(item, catalog);
     if (category) {
       typeFilters.category = { option: category };
@@ -57,7 +59,11 @@ export function buildTradeQuery(
     summary.push(`基底：${item.baseType}`);
   }
 
-  if (filtersState.rarityEnabled) {
+  if (baseCraft) {
+    typeFilters.rarity = { option: "magic" };
+    summary.push("稀有度：魔法");
+    summary.push("底材模式");
+  } else if (filtersState.rarityEnabled) {
     if (item.rarity === "unique") {
       typeFilters.rarity = { option: "unique" };
     } else if (item.rarity === "rare" || item.rarity === "magic" || item.rarity === "normal") {
