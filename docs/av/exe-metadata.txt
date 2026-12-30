@@ -1,0 +1,51 @@
+==== FILE C:\agent\repos\tmp-d838524dc7f35e4a\release\Poe2TwPriceCheck-1.1.0-setup.exe ====
+Length=92068325
+LastWriteTime=2026-12-29T18:43:30.8840613-08:00
+SHA256=BF5CE3D65956CF6528C93FDD981B4FF5F78BF14EEC06ECBCB5A566D143B099C9
+AuthenticodeStatus=NotSigned
+AuthenticodeStatusMessage=The file C:\agent\repos\tmp-d838524dc7f35e4a\release\Poe2TwPriceCheck-1.1.0-setup.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170
+SignerCertificate=
+FileDescription=流亡黯道2台服查價
+ProductName=流亡黯道2台服查價
+CompanyName=流亡黯道2台服查價
+FileVersion=1.1.0
+ProductVersion=1.1.0
+LegalCopyright=Copyright (c) 2026 流亡黯道2台服查價
+LegalTrademarks=非官方工具，與 Grinding Gear Games、熱酷科技無關
+ManifestContainsRequireAdministrator=False
+ManifestSnippet=requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo><compatibility 
+
+==== FILE C:\agent\repos\tmp-d838524dc7f35e4a\release\Poe2TwPriceCheck-1.1.0-portable.exe ====
+Length=84500465
+LastWriteTime=2026-12-29T18:45:14.5018043-08:00
+SHA256=C11EA920A6AF6F778FACF19CB25EE6E89D3DB0A8EAE2C15EFB919D266C4EEF12
+AuthenticodeStatus=NotSigned
+AuthenticodeStatusMessage=The file C:\agent\repos\tmp-d838524dc7f35e4a\release\Poe2TwPriceCheck-1.1.0-portable.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170
+SignerCertificate=
+FileDescription=流亡黯道2台服查價
+ProductName=流亡黯道2台服查價
+CompanyName=流亡黯道2台服查價
+FileVersion=1.1.0
+ProductVersion=1.1.0
+LegalCopyright=Copyright (c) 2026 流亡黯道2台服查價
+LegalTrademarks=非官方工具，與 Grinding Gear Games、熱酷科技無關
+ManifestContainsRequireAdministrator=True
+ManifestSnippet=requestedExecutionLevel level="requireAdministrator" uiAccess="false"/></requestedPrivileges></security></trustInfo><com
+
+==== FILE C:\agent\repos\tmp-d838524dc7f35e4a\release\win-unpacked\流亡黯道2台服查價.exe ====
+Length=201233408
+LastWriteTime=2026-12-29T18:43:01.9495113-08:00
+SHA256=DED54E20974B144936E08CE47666527A811626B312E97E49E9DB69D32497C0F5
+AuthenticodeStatus=NotSigned
+AuthenticodeStatusMessage=The file C:\agent\repos\tmp-d838524dc7f35e4a\release\win-unpacked\流亡黯道2台服查價.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170
+SignerCertificate=
+FileDescription=流亡黯道2台服查價
+ProductName=流亡黯道2台服查價
+CompanyName=流亡黯道2台服查價
+FileVersion=1.1.0
+ProductVersion=1.1.0.0
+LegalCopyright=Copyright (c) 2026 流亡黯道2台服查價
+LegalTrademarks=非官方工具，與 Grinding Gear Games、熱酷科技無關
+ManifestContainsRequireAdministrator=True
+ManifestSnippet=requestedExecutionLevel level="requireAdministrator" uiAccess="false"/></requestedPrivileges></security></trustInfo><dep
+

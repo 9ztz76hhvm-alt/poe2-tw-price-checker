@@ -1,0 +1,97 @@
+MpCmdRun=C:\Program Files\Windows Defender\MpCmdRun.exe
+Started=2026-12-29T18:45:39.9810392-08:00
+AMServiceEnabled=True
+AntispywareEnabled=True
+RealTimeProtectionEnabled=True
+AntivirusEnabled=True
+AMProductVersion=4.18.26110.10
+AntivirusSignatureLastUpdated=12/28/2026 21:11:18
+
+==== SCAN C:\agent\repos\tmp-d838524dc7f35e4a\release\Poe2TwPriceCheck-1.1.0-setup.exe ====
+ExitCode=0
+Scan starting...
+Scan finished.
+Scanning C:\agent\repos\tmp-d838524dc7f35e4a\release\Poe2TwPriceCheck-1.1.0-setup.exe found no threats.
+
+==== SCAN C:\agent\repos\tmp-d838524dc7f35e4a\release\Poe2TwPriceCheck-1.1.0-portable.exe ====
+ExitCode=0
+Scan starting...
+Scan finished.
+Scanning C:\agent\repos\tmp-d838524dc7f35e4a\release\Poe2TwPriceCheck-1.1.0-portable.exe found no threats.
+
+==== SCAN C:\agent\repos\tmp-d838524dc7f35e4a\release\win-unpacked\流亡黯道2台服查價.exe ====
+ExitCode=0
+Scan starting...
+Scan finished.
+Scanning C:\agent\repos\tmp-d838524dc7f35e4a\release\win-unpacked\
+
+FinishedFiles=2026-12-29T18:45:41.0490029-08:00
+InstallDir=C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck
+InstallScanStarted=2026-12-29T18:46:36.1213621-08:00
+InstalledExe=C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck\流亡黯道2台服查價.exe
+KoffiNode=C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck\resources\app.asar.unpacked\node_modules\@koromix\koffi-win32-x64\win32_x64\koffi.node
+==== SCAN C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck\流亡黯道2台服查價.exe ====
+ExitCode=0
+Scan starting...
+Scan finished.
+Scanning C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck\
+
+==== SCAN C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck\resources\app.asar.unpacked\node_modules\@koromix\koffi-win32-x64\win32_x64\koffi.node ====
+ExitCode=0
+Scan starting...
+Scan finished.
+Scanning C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck\resources\app.asar.unpacked\node_modules\@koromix\koffi-win32-x64\win32_x64\koffi.node found no threats.
+
+==== SCAN DIR C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck ====
+ExitCode=0
+Scan starting...
+Scan finished.
+Scanning C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck found no threats.
+
+InstallScanFinished=2026-12-29T18:46:39.2592282-08:00
+
+==== SCAN installed exe via short path C:\Users\Docker\AppData\Local\Programs\POE2-T~1\2A20E~1.EXE ====
+Note: scanning the Chinese filename truncated MpCmdRun stdout at the install directory. This short-path scan is the same installed exe.
+ExitCode=0
+Scan starting...
+Scan finished.
+Scanning C:\Users\Docker\AppData\Local\Programs\POE2-T~1\2A20E~1.EXE found no threats.
+
+
+==== SCAN unpacked exe via short path C:\agent\repos\tmp-d838524dc7f35e4a\release\win-unpacked\2A20E~1.EXE ====
+ExitCode=0
+Scan starting...
+Scan finished.
+Scanning C:\agent\repos\tmp-d838524dc7f35e4a\release\win-unpacked\2A20E~1.EXE found no threats.
+
+==== REAL-TIME CHECK 2026-12-29T19:03-08:00 ====
+Get-MpComputerStatus:
+AMServiceEnabled=True
+AntispywareEnabled=True
+RealTimeProtectionEnabled=True
+AntivirusEnabled=True
+AMProductVersion=4.18.26110.10
+AntivirusSignatureLastUpdated=12/28/2026 9:11:18 PM
+
+Get-MpThreatDetection: DetectionCount=0
+Get-MpThreat: ThreatCount=0
+
+Installed app stayed running after launch. Process ids still present: 3968, 4044, 5760, 7932, 5276, 640.
+Install dir still present: C:\Users\Docker\AppData\Local\Programs\poe2-tw-pricecheck
+settings.json hotkey=CommandOrControl+D tradeHotkey=CommandOrControl+Shift+D
+
+App log excerpts:
+2026-12-30T02:47:07.714Z 啟動完成 {"version":"1.1.0","hotkey":"CommandOrControl+D","hotkeyOk":true,"elevated":true,"logPath":"C:\\Users\\Docker\\Documents\\流亡黯道2台服查價\\查價記錄.log"}
+2026-12-30T02:48:22.056Z 煙霧測試已從模擬遊戲視窗複製物品文字 {"attempt":1}
+2026-12-30T02:48:27.880Z 煙霧測試結束 {"ok":true,"started":true,"hotkeyRegistered":true,"hotkey":"CommandOrControl+D","overlayCreated":true,"clipboardCheckOk":true,"copyPathOk":true,"copySkipped":false,"tradeOk":true,"tradeTotal":65,"tradeUrl":"https://pathofexile.tw/trade2/search/poe2/%E7%93%A6%E7%88%BE%E5%85%8B%E6%8B%89%E6%96%AF%E5%BE%81%E6%9C%8D%E8%80%85/H4sIAAAAAAAAA3WQ7QqDIBSG7-X8ltCjzdmtrAhXDgRXUToW4b3PFoNGmz8O-r7n8XwsMHntwwTFAv3gbd9BAZNpwqivzkAkbz_ZlwX8PJjk6q4FAjfrvBk3w7ZJNs_B2cb6bAVqziXmKFDIlPvQLpi1wt2m7xEzESP5iQlESlEqFEeM_oO4YlKcFRN4gBjLMMYqVuTTfRkUa1kZciZUGU7IMEVO5X6kbdR6995dRz1aP3_tK0lpVet5Abs65RBPAQAA","itemName":"龍災 螺旋","filterToggleOk":true,"groupedSortOk":true,"tradeHotkeyRegistered":true,"tradeHotkey":"CommandOrControl+Shift+D","tradeOpenOk":true,"tradeHomeOk":true,"tradeOverlaySkipped":true,"currencyPanelOk":true,"taiwanOnlyOk":true,"foregroundTitle":"流亡黯道 2","elevated":true,"sandboxDisabledForElevation":true,"errors":[]}
+2026-12-30T02:48:40.341Z 煙霧測試已從模擬遊戲視窗複製物品文字 {"attempt":2}
+2026-12-30T02:48:46.259Z 煙霧測試結束 {"ok":true,"started":true,"hotkeyRegistered":true,"hotkey":"CommandOrControl+D","overlayCreated":true,"clipboardCheckOk":true,"copyPathOk":true,"copySkipped":false,"tradeOk":true,"tradeTotal":65,"tradeUrl":"https://pathofexile.tw/trade2/search/poe2/%E7%93%A6%E7%88%BE%E5%85%8B%E6%8B%89%E6%96%AF%E5%BE%81%E6%9C%8D%E8%80%85/H4sIAAAAAAAAA3WQ7QqDIBSG7-X8ltCjzdmtrAhXDgRXUToW4b3PFoNGmz8O-r7n8XwsMHntwwTFAv3gbd9BAZNpwqivzkAkbz_ZlwX8PJjk6q4FAjfrvBk3w7ZJNs_B2cb6bAVqziXmKFDIlPvQLpi1wt2m7xEzESP5iQlESlEqFEeM_oO4YlKcFRN4gBjLMMYqVuTTfRkUa1kZciZUGU7IMEVO5X6kbdR6995dRz1aP3_tK0lpVet5Abs65RBPAQAA","itemName":"龍災 螺旋","filterToggleOk":true,"groupedSortOk":true,"tradeHotkeyRegistered":true,"tradeHotkey":"CommandOrControl+Shift+D","tradeOpenOk":true,"tradeHomeOk":true,"tradeOverlaySkipped":true,"currencyPanelOk":true,"taiwanOnlyOk":true,"foregroundTitle":"流亡黯道 2","elevated":true,"sandboxDisabledForElevation":true,"errors":[]}
+2026-12-30T02:49:02.059Z 啟動完成 {"version":"1.1.0","hotkey":"CommandOrControl+D","hotkeyOk":true,"elevated":true,"logPath":"C:\\Users\\Docker\\Documents\\流亡黯道2台服查價\\查價記錄.log"}
+2026-12-30T02:49:29.938Z 熱鍵註冊失敗 有熱鍵無法註冊，可能已被其他程式占用。
+2026-12-30T02:49:59.467Z 啟動完成 {"version":"1.1.0","hotkey":"CommandOrControl+D","hotkeyOk":false,"elevated":true,"logPath":"C:\\Users\\Docker\\Documents\\流亡黯道2台服查價\\查價記錄.log"}
+2026-12-30T02:57:12.806Z 收到查價熱鍵 CommandOrControl+D
+2026-12-30T02:57:17.040Z 查價完成 {"total":6940,"league":"瓦爾克拉斯征服者","name":"命運 螺旋"}
+2026-12-30T03:00:46.157Z 熱鍵已註冊 {"price":"CommandOrControl+D","trade":"CommandOrControl+Shift+D","warning":"《流亡黯道 2》預設用 Ctrl+D 引爆地雷。若你有用地雷技能，請改查價熱鍵。"}
+
+Defender operational log, MaxEvents 40, newest event is 2026-12-29T18:46:49 Id=1001 scan finished. No events after the installed-app launch at 18:47. Matching scan-start events name the setup exe, portable exe, unpacked exe, unpacked-app.exe copy, installed exe, koffi.node, install folder, and short path 2A20E~1.EXE. No threat, quarantine, or block event IDs were present in that window.
+Defender stayed quiet during launch and the smoke copy/hotkey path. Real-time protection was left on.
