@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { COMMON_CURRENCY_IDS, TRADE_HOST, USER_AGENT } from "../shared/defaults";
 import { buildCatalog } from "../shared/catalog";
 import { buildCurrencyPanel, emptyCurrencyPanel } from "../shared/currency";
-import { defaultSearchFilters } from "../shared/filters";
+import { defaultSearchFilters, isGem } from "../shared/filters";
 import { parseItemText } from "../shared/parser";
 import { buildTradeQuery, currencyIdForItem, tradeSearchUrl } from "../shared/query";
 import { buildSellSummary, shouldOfferRelax } from "../shared/sell";
@@ -160,6 +160,8 @@ export class TradeClient {
       groups: arranged.groups,
       exchange,
       itemIsCurrency: item.rarity === "currency",
+      itemIsGem: isGem(item),
+      junkChaosThreshold: settings.junkChaosThreshold,
       relaxed,
       usedStatCount: built.usedStats.length,
       panel: currencyPanel,

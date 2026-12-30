@@ -22,7 +22,7 @@ export function renderGroupSummaryHtml(group: PriceGroup): string {
 }
 
 export function sellSpeechHtml(sell: SellSummary): string {
-  if (sell.noIdentical || sell.source === "none") {
+  if (sell.junk || sell.noIdentical || sell.source === "none") {
     const mode = sell.searchMode === "base" ? "底材" : "一般";
     return `<p class="mode-line">目前：${mode}</p>${escapeHtml(sell.speech)}<span class="hint">點我看完整明細 ▸</span>`;
   }

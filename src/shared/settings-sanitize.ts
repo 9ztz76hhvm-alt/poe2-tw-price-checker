@@ -30,6 +30,7 @@ export function sanitizeSettings(input: AppSettings): AppSettings {
       : DEFAULT_SETTINGS.status,
     includeRareStats: Boolean(input.includeRareStats),
     statTolerance: migratedStatTolerance(tolerance),
+    junkChaosThreshold: migratedJunkThreshold(Number(input.junkChaosThreshold)),
     requireGameFocus: Boolean(input.requireGameFocus),
     gameTitleHints:
       Array.isArray(input.gameTitleHints) && input.gameTitleHints.length
@@ -52,6 +53,11 @@ export function sanitizeSettings(input: AppSettings): AppSettings {
 }
 
 /** 舊預設 0.9 會把詞綴下限打成約值。已存的 0.9 改回 1，也就是用這件的實際數值。 */
+function migratedJunkThreshold(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return DEFAULT_SETTINGS.junkChaosThreshold;
+  return Math.round(value * 100) / 100;
+}
+
 function migratedStatTolerance(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_SETTINGS.statTolerance;
   const clamped = Math.min(1, Math.max(0.5, value));

@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   status: "securable",
   includeRareStats: true,
   statTolerance: 1,
+  junkChaosThreshold: 1,
   requireGameFocus: true,
   gameTitleHints: ["流亡黯道", "Path of Exile 2", "Path of Exile"],
   poesessid: "",

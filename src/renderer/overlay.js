@@ -140,8 +140,14 @@ function renderHeadline(result, searching) {
   parts.push(`<p class="status-line muted" id="search-status">${searching ? "正在依目前條件重查…" : ""}</p>`);
   const count = sell.comparableCount || result.total || 0;
   const countLabel = (result.filters && result.filters.searchMode) === "base" ? `同底材魔法裝 ${count} 筆` : `詞綴相同 ${count} 筆`;
-  if (sell.source === "none" || sell.noIdentical) {
-    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div><div class="big">${(result.filters && result.filters.searchMode) === "base" ? "沒有同底材的魔法裝" : "沒有一模一樣的掛單"}</div>`);
+  if (sell.junk) {
+    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div><div class="big">不太值錢，賣商店就好</div>`);
+    parts.push(`<p class="sell-meta">${escapeHtml(sell.junkReason || "")}</p></div>`);
+    if (sell.offerRelax) parts.push(`<div class="sell-right"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
+    parts.push(`</div>`);
+  } else if (sell.source === "none" || sell.noIdentical) {
+    const emptyText = (result.filters && result.filters.searchMode) === "base" ? "沒有同底材掛單" : "沒有一模一樣的掛單";
+    parts.push(`<div class="sell-card"><div class="sell-left"><div class="label">最低賣（${countLabel}）</div><div class="big">${emptyText}</div>`);
     parts.push(`<p class="sell-meta">沒有自動放寬條件。</p></div>`);
     if (sell.offerRelax) parts.push(`<div class="sell-right"><button type="button" class="relax-btn" id="relax">放寬條件</button></div>`);
     parts.push(`</div>`);
@@ -166,6 +172,7 @@ function renderHeadline(result, searching) {
     }
     parts.push(`</div>`);
     const extras = [];
+    if (sell.relaxedOnly) extras.push("只找到放寬後的掛單。");
     if (sell.fewListings) extras.push("一模一樣詞綴的掛單很少。");
     if (result.relaxed && result.relaxChanges && result.relaxChanges.length) {
       extras.push(`已放寬：${result.relaxChanges.map(escapeHtml).join("；")}`);

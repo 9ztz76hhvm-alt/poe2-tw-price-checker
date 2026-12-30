@@ -1,3 +1,4 @@
+import { exaltedPerUnit } from "./currency";
 import type { CurrencyPanel, ExchangeQuote, PriceGroup, PriceListing, SearchMode, SellSummary } from "./types";
 
 export const FEW_LISTING_COUNT = 3;
@@ -65,6 +66,8 @@ export function buildSellSummary(input: {
   usedStatCount: number;
   panel?: CurrencyPanel | null;
   searchMode?: SearchMode;
+  itemIsGem?: boolean;
+  junkChaosThreshold?: number;
 }): SellSummary {
   const searchMode = input.searchMode === "base" ? "base" : "normal";
   const comparableCount = input.total || 0;
@@ -79,7 +82,7 @@ export function buildSellSummary(input: {
     const suggested = undercutPrice(best.ratio);
     const lowestText = priceText(best.ratio, best.haveName);
     const suggestedText = priceText(suggested, best.haveName);
-    return finishSummary({
+    const currencySummary = finishSummary({
       source: "exchange",
       searchMode,
       comparableCount,
@@ -108,11 +111,12 @@ export function buildSellSummary(input: {
       ignoredOutliers: 0,
       relaxed: input.relaxed,
     });
+    return withJunkVerdict(currencySummary, input);
   }
 
   const ranked = rankListings(input.listings, input.groups, input.panel);
   if (!ranked.length) {
-    return finishSummary({
+    return withJunkVerdict(finishSummary({
       source: "none",
       searchMode,
       comparableCount,
@@ -132,7 +136,7 @@ export function buildSellSummary(input: {
       copyText: "",
       ignoredOutliers: 0,
       relaxed: input.relaxed,
-    });
+    }), input);
   }
 
   const cheapest = ranked[0];
@@ -153,7 +157,7 @@ export function buildSellSummary(input: {
       text: priceText(entry.min, entry.currencyName),
     }));
 
-  return finishSummary({
+  return withJunkVerdict(finishSummary({
     source: "listings",
     searchMode,
     comparableCount,
@@ -175,7 +179,7 @@ export function buildSellSummary(input: {
     copyText: priceText(suggested, real.listing.currencyName),
     ignoredOutliers: outliers.ignored,
     relaxed: input.relaxed,
-  });
+  }), input);
 }
 
 interface RankedListing {
@@ -258,13 +262,16 @@ function equivalentInCommon(
 }
 
 function finishSummary(
-  partial: Omit<SellSummary, "rule" | "speech" | "lowestEquivalentText" | "suggestedEquivalentText" | "secondLowestText"> &
+  partial: Omit<SellSummary, "rule" | "speech" | "lowestEquivalentText" | "suggestedEquivalentText" | "secondLowestText" | "junk" | "junkReason" | "relaxedOnly"> &
     Partial<Pick<SellSummary, "lowestEquivalentText" | "suggestedEquivalentText" | "secondLowestText">>,
 ): SellSummary {
   const summary = {
     lowestEquivalentText: "",
     suggestedEquivalentText: "",
     secondLowestText: "",
+    junk: false,
+    junkReason: "",
+    relaxedOnly: false,
     ...partial,
     rule: SELL_RULE,
   };
@@ -272,6 +279,65 @@ function finishSummary(
     ...summary,
     speech: sellSpeech(summary),
   };
+}
+
+export function chaosValue(amount: number | null | undefined, currency: string, panel?: CurrencyPanel | null): number | null {
+  if (amount == null || !Number.isFinite(amount) || !currency) return null;
+  const unit = exaltedPerUnit(panel || undefined, currency);
+  const chaos = exaltedPerUnit(panel || undefined, "chaos");
+  if (unit == null || chaos == null || chaos <= 0) return null;
+  return (amount * unit) / chaos;
+}
+
+function withJunkVerdict(
+  summary: SellSummary,
+  input: {
+    itemIsCurrency: boolean;
+    itemIsGem?: boolean;
+    junkChaosThreshold?: number;
+    relaxed: boolean;
+    panel?: CurrencyPanel | null;
+    searchMode?: SearchMode;
+  },
+): SellSummary {
+  if (input.itemIsCurrency || input.itemIsGem) return summary;
+  const threshold = Number(input.junkChaosThreshold);
+  const limit = Number.isFinite(threshold) && threshold > 0 ? threshold : 1;
+  const baseCraft = summary.searchMode === "base";
+  if ((summary.noIdentical || summary.source === "none") && baseCraft) {
+    return { ...summary, junk: false, junkReason: "", speech: "沒有同底材掛單" };
+  }
+  const suggestedChaos = chaosValue(summary.suggestedAmount, summary.suggestedCurrency, input.panel);
+  const lowestChaos = chaosValue(summary.lowestAmount, summary.headlineCurrency, input.panel);
+  const valuable = suggestedChaos != null && suggestedChaos >= limit;
+  if (input.relaxed && summary.source === "listings" && valuable) {
+    const next = {
+      ...summary,
+      junk: false,
+      junkReason: "",
+      relaxedOnly: true,
+    };
+    return { ...next, speech: `只找到放寬後的掛單。${sellSpeech(next)}` };
+  }
+  if (summary.noIdentical || summary.source === "none") {
+    return {
+      ...summary,
+      junk: true,
+      junkReason: "同詞掛單 0 筆",
+      speech: "不太值錢，賣商店就好。同詞掛單 0 筆",
+    };
+  }
+  if (suggestedChaos != null && suggestedChaos < limit) {
+    const shown = lowestChaos != null ? lowestChaos : suggestedChaos;
+    const reason = `最低只要 ${formatAmount(Math.round(shown * 100) / 100)} 混沌石`;
+    return {
+      ...summary,
+      junk: true,
+      junkReason: reason,
+      speech: `不太值錢，賣商店就好。${reason}`,
+    };
+  }
+  return summary;
 }
 
 function spokenPrice(text: string, equivalent: string): string {

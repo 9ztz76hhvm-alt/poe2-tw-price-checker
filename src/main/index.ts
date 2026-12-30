@@ -436,7 +436,7 @@ function mascotFromCheck(payload: { status: string; message?: string; result?: P
   }
   const html = sellSpeechHtml(sell);
   return {
-    mood: sell.source === "none" || sell.noIdentical ? "sorry" : "happy",
+    mood: sell.junk || sell.source === "none" || sell.noIdentical ? "sorry" : "happy",
     text: sell.speech,
     html,
     copyText: sell.copyText,

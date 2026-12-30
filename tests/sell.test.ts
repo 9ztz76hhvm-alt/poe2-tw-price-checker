@@ -180,7 +180,10 @@ describe("快速出售建議價", () => {
       usedStatCount: 3,
     });
     expect(sell.noIdentical).toBe(true);
-    expect(sell.speech).toBe("市場上沒有一模一樣詞綴的掛單。");
+    expect(sell.junk).toBe(true);
+    expect(sell.junkReason).toBe("同詞掛單 0 筆");
+    expect(sell.speech).toBe("不太值錢，賣商店就好。同詞掛單 0 筆");
+    expect(sell.offerRelax).toBe(true);
     const base = buildSellSummary({
       total: 0,
       listings: [],
@@ -191,9 +194,72 @@ describe("快速出售建議價", () => {
       usedStatCount: 2,
       searchMode: "base",
     });
-    expect(base.speech).toBe("市場上沒有同底材、同詞綴的魔法裝。");
+    expect(base.junk).toBe(false);
+    expect(base.speech).toBe("沒有同底材掛單");
     expect(shouldOfferRelax(0, 3, false)).toBe(true);
     expect(shouldOfferRelax(0, 3, true)).toBe(false);
+  });
+
+  it("建議掛換算後低於 1 混沌石時判定為垃圾", () => {
+    const groups = [group("chaos", [0.5, 0.6, 0.8])];
+    const sell = buildSellSummary({
+      total: 3,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: false,
+      usedStatCount: 2,
+      panel: panel(),
+      junkChaosThreshold: 1,
+    });
+    expect(sell.suggestedAmount).toBe(0.49);
+    expect(sell.junk).toBe(true);
+    expect(sell.speech).toContain("不太值錢，賣商店就好");
+    expect(sell.junkReason).toContain("最低只要");
+    expect(sell.junkReason).toContain("混沌石");
+  });
+
+  it("放寬後如果找得到有價值的掛單，不叫垃圾", () => {
+    const groups = [group("chaos", [8, 10, 12])];
+    const sell = buildSellSummary({
+      total: 3,
+      listings: groups.flatMap((entry) => entry.listings),
+      groups,
+      exchange: [],
+      itemIsCurrency: false,
+      relaxed: true,
+      usedStatCount: 1,
+      panel: panel(),
+    });
+    expect(sell.junk).toBe(false);
+    expect(sell.relaxedOnly).toBe(true);
+    expect(sell.speech).toContain("只找到放寬後的掛單");
+    expect(sell.speech).not.toContain("賣商店");
+  });
+
+  it("通貨與寶石不做垃圾判定", () => {
+    const gem = buildSellSummary({
+      total: 0,
+      listings: [],
+      groups: [],
+      exchange: [],
+      itemIsCurrency: false,
+      itemIsGem: true,
+      relaxed: false,
+      usedStatCount: 1,
+    });
+    expect(gem.junk).toBe(false);
+    const currency = buildSellSummary({
+      total: 0,
+      listings: [],
+      groups: [],
+      exchange: [],
+      itemIsCurrency: true,
+      relaxed: false,
+      usedStatCount: 0,
+    });
+    expect(currency.junk).toBe(false);
   });
 });
 

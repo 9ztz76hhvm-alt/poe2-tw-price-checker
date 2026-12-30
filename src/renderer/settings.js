@@ -11,6 +11,7 @@ const fields = {
   status: document.getElementById("status"),
   includeRareStats: document.getElementById("includeRareStats"),
   statTolerance: document.getElementById("statTolerance"),
+  junkChaosThreshold: document.getElementById("junkChaosThreshold"),
   requireGameFocus: document.getElementById("requireGameFocus"),
   poesessid: document.getElementById("poesessid"),
 };
@@ -35,6 +36,7 @@ window.poe2.getSettingsState().then((state) => {
   fields.status.value = current.status;
   fields.includeRareStats.checked = current.includeRareStats;
   fields.statTolerance.value = current.statTolerance;
+  fields.junkChaosThreshold.value = current.junkChaosThreshold ?? 1;
   fields.requireGameFocus.checked = current.requireGameFocus;
   fields.poesessid.value = current.poesessid || "";
   const elevated = state.elevated === true ? "是" : state.elevated === false ? "否" : "未知";
@@ -84,6 +86,7 @@ document.getElementById("save").addEventListener("click", async () => {
     sortDir: current.sortDir,
     includeRareStats: fields.includeRareStats.checked,
     statTolerance: Number(fields.statTolerance.value),
+    junkChaosThreshold: Number(fields.junkChaosThreshold.value),
     requireGameFocus: fields.requireGameFocus.checked,
     poesessid: fields.poesessid.value.trim(),
     showListingDetails: current.showListingDetails,

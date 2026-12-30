@@ -279,6 +279,9 @@ export interface SellSummary {
   copyText: string;
   ignoredOutliers: number;
   relaxed: boolean;
+  junk: boolean;
+  junkReason: string;
+  relaxedOnly: boolean;
   rule: string;
   speech: string;
 }
@@ -313,6 +316,7 @@ export interface AppSettings {
   status: TradeStatus;
   includeRareStats: boolean;
   statTolerance: number;
+  junkChaosThreshold: number;
   requireGameFocus: boolean;
   gameTitleHints: string[];
   poesessid: string;

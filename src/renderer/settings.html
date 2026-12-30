@@ -84,6 +84,11 @@
       </label>
 
       <label class="check"><input id="includeRareStats" type="checkbox" /> 查價時要求每一條詞綴都用這件物品的實際數值</label>
+      <label>垃圾判定門檻（混沌石）
+        <input id="junkChaosThreshold" type="number" min="0.01" step="0.01" />
+        <span class="hint">建議掛換算後低於這個混沌石數量時，會說不太值錢，賣商店就好。預設 1。</span>
+      </label>
+
       <label>詞綴容差
         <input id="statTolerance" type="number" min="0.5" max="1" step="0.05" />
         <span class="hint">預設 1，每條勾選詞綴的下限就是這件的實際數值；越低越好的詞綴則用上限。低於 1 會放寬搜尋。舊設定裡的 0.9 會改成 1。找不到或太少時，用「放寬條件」。</span>
