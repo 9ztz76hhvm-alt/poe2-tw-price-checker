@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { looksLikeItemText } from "../shared/parser";
 import type { AppSettings, CurrencyPanel, PriceCheckResult, SearchFilters } from "../shared/types";
 import { logLine } from "./log";
+import { setSmokeStep, smokeOutPath, withTimeout } from "./smoke-watchdog";
 import { getForegroundWindowInfo, isCurrentProcessElevated, sendCopyChord } from "./windows-input";
 import { wasSandboxDisabledForElevation } from "./windows-sandbox";
 
@@ -119,14 +120,13 @@ interface SmokeReport {
   errors: string[];
 }
 
-function smokeOutPath(): string {
-  const arg = process.argv.find((item) => item.startsWith("--smoke-out="));
-  if (arg) return arg.slice("--smoke-out=".length);
-  return process.env.POE2_SMOKE_OUT || "";
-}
-
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function readPageScript(win: BrowserWindow | null | undefined, script: string, label: string): Promise<unknown> {
+  if (!win || win.isDestroyed()) return null;
+  return withTimeout(win.webContents.executeJavaScript(script), 15000, label);
 }
 
 function overlayShowingResult(ctx: SmokeContext): boolean {
@@ -145,7 +145,7 @@ async function measureLayout(ctx: SmokeContext) {
   const overlay = ctx.getOverlay();
   if (!overlay || overlay.isDestroyed()) return null;
   const bounds = overlay.getBounds();
-  const anchor = await overlay.webContents.executeJavaScript("window.measureFilterAnchor && window.measureFilterAnchor()");
+  const anchor = await readPageScript(overlay, "window.measureFilterAnchor && window.measureFilterAnchor()", "量測詞綴位置");
   return { bounds, anchor };
 }
 
@@ -176,12 +176,14 @@ async function createDummyGameWindow(): Promise<BrowserWindow> {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, "dummy-game.html");
   writeFileSync(file, html, "utf8");
-  await win.loadFile(file);
+  await withTimeout(win.loadFile(file), 15000, "載入模擬遊戲視窗");
   win.setTitle("流亡黯道 2");
   win.show();
   win.focus();
-  await win.webContents.executeJavaScript(
+  await readPageScript(
+    win,
     `document.getElementById("item").focus(); document.getElementById("item").select(); true;`,
+    "選取模擬遊戲文字",
   );
   return win;
 }
@@ -194,8 +196,10 @@ async function copyFromDummyWindow(): Promise<boolean> {
       dummy.show();
       dummy.moveTop();
       dummy.focus();
-      await dummy.webContents.executeJavaScript(
+      await readPageScript(
+        dummy,
         `document.getElementById("item").focus(); document.getElementById("item").select(); true;`,
+        "選取模擬遊戲文字",
       );
       clipboard.writeText("");
       await delay(250);
@@ -271,12 +275,14 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       report.errors.push("開啟交易站熱鍵沒有註冊成功");
     }
     try {
+      setSmokeStep("ensure-data");
       await ctx.ensureData();
     } catch (error) {
       report.errors.push(error instanceof Error ? error.message : String(error));
     }
 
     clipboard.writeText(SAMPLE_ITEM);
+    setSmokeStep("clipboard-check");
     await ctx.checkClipboardText();
     const clipboardResult = ctx.getLastResult();
     report.mascotShowingResult = mascotShowingResult(ctx);
@@ -285,7 +291,13 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     report.clipboardCheckOk = Boolean(clipboardResult?.ok && (report.mascotShowingResult || overlayShowingResult(ctx)) && overlayShowingResult(ctx));
     const overlayForColumns = ctx.getOverlay();
     const columnLayout = overlayForColumns && !overlayForColumns.isDestroyed()
-      ? await overlayForColumns.webContents.executeJavaScript("window.measureOverlayLayout && window.measureOverlayLayout()")
+      ? ((await readPageScript(overlayForColumns, "window.measureOverlayLayout && window.measureOverlayLayout()", "量測兩欄版面")) as {
+          twoColumn?: boolean;
+          titleButtons?: boolean;
+          maxBoxOk?: boolean;
+          modOneLineOk?: boolean;
+          defaultBoundOk?: boolean;
+        } | null)
       : null;
     report.twoColumnOk = Boolean(
       columnLayout?.twoColumn &&
@@ -309,6 +321,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     }
 
     if (process.platform === "win32") {
+      setSmokeStep("copy-from-dummy");
       const copied = await copyFromDummyWindow();
       if (!copied) {
         report.errors.push("無法從模擬遊戲視窗複製物品文字");
@@ -319,8 +332,10 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
           dummy.show();
           dummy.moveTop();
           dummy.focus();
-          await dummy.webContents.executeJavaScript(
+          await readPageScript(
+            dummy,
             `document.getElementById("item").focus(); document.getElementById("item").select(); true;`,
+            "選取模擬遊戲文字",
           );
           await delay(400);
           const foreground = await getForegroundWindowInfo();
@@ -339,6 +354,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     }
 
     clipboard.writeText(RARE_RING);
+    setSmokeStep("rare-ring");
     await ctx.checkClipboardText();
     ctx.openFullOverlay();
     await delay(400);
@@ -361,10 +377,10 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     const overlay = ctx.getOverlay();
     const mascot = ctx.getMascot();
     const overlayText = overlay && !overlay.isDestroyed()
-      ? String(await overlay.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+      ? String(await readPageScript(overlay, "document.body && (document.body.innerText || document.body.textContent) || ''", "讀取浮窗文字") || "")
       : "";
     const mascotText = mascot && !mascot.isDestroyed()
-      ? String(await mascot.webContents.executeJavaScript("document.getElementById('speech') && (document.getElementById('speech').innerText || document.getElementById('speech').textContent) || ''"))
+      ? String(await readPageScript(mascot, "document.getElementById('speech') && (document.getElementById('speech').innerText || document.getElementById('speech').textContent) || ''", "讀取小價文字") || "")
       : "";
     const priceText = `${mascotText}\n${rareResult?.sell?.speech || ""}\n${rareResult?.sell?.rule || ""}`;
     report.realPricesOk = Boolean(
@@ -443,13 +459,14 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       const before = rareResult.usedStatCount;
       const beforeLayout = await measureLayout(ctx);
       const overlay = ctx.getOverlay();
-      await overlay?.webContents.executeJavaScript(`
+      setSmokeStep("filter-toggle");
+      await readPageScript(overlay, `
         (() => {
           const box = document.querySelector('[data-mod-enabled-input="${rareResult.filters.mods.findIndex((mod) => mod.key === enabled.key)}"]');
           if (box) box.click();
           return Boolean(box);
         })()
-      `);
+      `, "切換詞綴");
       await delay(900);
       const started = Date.now();
       while (Date.now() - started < 180000) {
@@ -503,6 +520,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
 增加99%物理傷害
 增加11%攻擊速度
 `);
+    setSmokeStep("magic-base");
     await ctx.checkClipboardText();
     ctx.openFullOverlay();
     await delay(400);
@@ -532,6 +550,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       }
     }
 
+    setSmokeStep("open-trade");
     const opened = await ctx.openTradeSearch(SAMPLE_ITEM);
     report.tradeOpenOk = Boolean(opened.startsWith("https://pathofexile.tw/trade2/search/poe2/") && opened.split("/").length >= 8);
     if (!report.tradeOpenOk) {
@@ -551,6 +570,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     }
 
     try {
+      setSmokeStep("currency-panel");
       const panel = await Promise.race([
         ctx.getCurrencyPanel(),
         delay(300000).then(() => {
@@ -572,12 +592,13 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
 
     await ctx.setSearchMode("normal");
     clipboard.writeText(RARE_RING);
+    setSmokeStep("tools-ring");
     await ctx.checkClipboardText();
     ctx.openFullOverlay();
     await delay(400);
     const overlayForTools = ctx.getOverlay();
     const toolText = overlayForTools && !overlayForTools.isDestroyed()
-      ? String(await overlayForTools.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+      ? String(await readPageScript(overlayForTools, "document.body && (document.body.innerText || document.body.textContent) || ''", "讀取工具列文字") || "")
       : "";
     if (!toolText.includes("最值錢的詞") || !toolText.includes("最低賣") || !toolText.includes("建議掛") || !toolText.includes("複製") || !toolText.includes("前 10 便宜")) {
       report.errors.push("浮窗第一眼沒有最低賣、建議掛、複製、前 10 便宜或最值錢的詞");
@@ -585,6 +606,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
       report.errors.push("主畫面出現了加入提醒或提醒清單");
     } else {
       try {
+        setSmokeStep("valuable");
         const valuable = await Promise.race([
           ctx.runValuable(),
           delay(600000).then(() => {
@@ -597,10 +619,10 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
         report.errors.push(error instanceof Error ? error.message : String(error));
       }
       try {
-        await overlayForTools?.webContents.executeJavaScript(`document.getElementById("copy-suggest")?.click()`);
+        await readPageScript(overlayForTools, `document.getElementById("copy-suggest")?.click()`, "複製建議價");
         await delay(200);
         const afterCopy = overlayForTools && !overlayForTools.isDestroyed()
-          ? String(await overlayForTools.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+          ? String(await readPageScript(overlayForTools, "document.body && (document.body.innerText || document.body.textContent) || ''", "讀取複製後文字") || "")
           : "";
         if (!afterCopy.includes("被削價提醒我")) report.errors.push("複製建議價後沒有出現被削價提醒我");
         const watch = await ctx.addSellWatch();
@@ -608,7 +630,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
         await delay(400);
         const watchWin = ctx.getWatchWindow();
         const watchText = watchWin && !watchWin.isDestroyed()
-          ? String(await watchWin.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+          ? String(await readPageScript(watchWin, "document.body && (document.body.innerText || document.body.textContent) || ''", "讀取提醒清單") || "")
           : "";
         report.watchOk = Boolean(watch?.id && watch.kind === "sell" && (ctx.getWatches().watches || []).length > 0 && watchText.includes("提醒清單") && watchText.includes("被削價"));
         if (!report.watchOk) report.errors.push("被削價提醒沒有出現在提醒清單");
@@ -644,13 +666,14 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
 +45 最大生命
 +32% 火焰抗性
 `);
+      setSmokeStep("bow-zero");
       await ctx.checkClipboardText();
       ctx.openFullOverlay();
       await delay(400);
       const bowResult = ctx.getLastResult();
       const bowOverlay = ctx.getOverlay();
       const bowText = bowOverlay && !bowOverlay.isDestroyed()
-        ? String(await bowOverlay.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+        ? String(await readPageScript(bowOverlay, "document.body && (document.body.innerText || document.body.textContent) || ''", "讀取弓浮窗文字") || "")
         : "";
       const zeroOk = Boolean(
         bowResult?.total === 0 &&
@@ -672,13 +695,14 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
 +21%閃電抗性
 減少38%你身上的中毒持續時間
 `);
+      setSmokeStep("cheap-junk");
       await ctx.checkClipboardText();
       ctx.openFullOverlay();
       await delay(400);
       const cheapResult = ctx.getLastResult();
       const cheapOverlay = ctx.getOverlay();
       const cheapText = cheapOverlay && !cheapOverlay.isDestroyed()
-        ? String(await cheapOverlay.webContents.executeJavaScript("document.body && (document.body.innerText || document.body.textContent) || ''"))
+        ? String(await readPageScript(cheapOverlay, "document.body && (document.body.innerText || document.body.textContent) || ''", "讀取便宜裝浮窗文字") || "")
         : "";
       const cheapOk = Boolean(
         (cheapResult?.total || 0) > 0 &&
@@ -693,6 +717,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     } catch (error) {
       report.errors.push(error instanceof Error ? error.message : String(error));
     }
+    setSmokeStep("toast");
     report.toastOk = ctx.showToast("被削價提醒", "有人掛 12 混沌石了，建議改成 11");
     if (!report.toastOk) report.errors.push("系統通知沒有顯示");
 
@@ -750,6 +775,7 @@ export async function runSmokeTest(ctx: SmokeContext): Promise<number> {
     (report.copySkipped || report.copyPathOk) &&
     report.errors.length === 0;
 
+  setSmokeStep(report.ok ? "done" : "failed");
   const out = smokeOutPath();
   const json = `${JSON.stringify(report, null, 2)}\n`;
   if (out) writeFileSync(out, json, "utf8");

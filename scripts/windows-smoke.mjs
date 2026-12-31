@@ -2,6 +2,12 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  SMOKE_EXCHANGE_BUDGET,
+  SMOKE_SEARCH_BUDGET,
+  longWindowBudgetWaitMs,
+  remainingHits,
+} from "./smoke-rate-limit.mjs";
 
 const root = process.cwd();
 const unpackedDir = join(root, "release", "win-unpacked");
@@ -47,16 +53,38 @@ function assertKoffiPresent(unpacked) {
   console.log(`found koffi native module: ${found}`);
 }
 
+function killProcessTree(child) {
+  if (!child?.pid) return;
+  if (process.platform === "win32") {
+    spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore" });
+    return;
+  }
+  child.kill("SIGKILL");
+}
+
+function readStuckStep(outFile) {
+  const progressFile = `${outFile}.progress.json`;
+  if (!existsSync(progressFile)) return "";
+  try {
+    const progress = JSON.parse(readFileSync(progressFile, "utf8"));
+    return typeof progress?.step === "string" ? progress.step : "";
+  } catch {
+    return "";
+  }
+}
+
 function run(command, args, options = {}) {
+  const { outFile, ...spawnOptions } = options;
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       stdio: "inherit",
       windowsHide: false,
-      ...options,
+      ...spawnOptions,
     });
     const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`${command} 超過 ${timeoutMs}ms 仍未結束`));
+      killProcessTree(child);
+      const stuck = outFile ? readStuckStep(outFile) : "";
+      reject(new Error(`${command} 超過 ${timeoutMs}ms 仍未結束${stuck ? `，停在：${stuck}` : ""}`));
     }, timeoutMs);
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -131,7 +159,7 @@ async function probeTrade(path, init = {}) {
 
 async function waitForTradeWindow(label) {
   const started = Date.now();
-  const deadline = started + 20 * 60 * 1000;
+  const deadline = started + 40 * 60 * 1000;
   console.log(`wait for trade rate-limit window before ${label}`);
   while (Date.now() < deadline) {
     const probes = [
@@ -158,9 +186,33 @@ async function waitForTradeWindow(label) {
       if (response.status === 429) waitMs = Math.max(waitMs, headerWait || 60000);
       else waitMs = Math.max(waitMs, headerWait);
       console.log(
-        `${label} probe ${response.status} waitMs=${headerWait} ip=${response.headers.get("x-rate-limit-ip-state") || ""}`,
+        `${label} probe ${response.status} waitMs=${headerWait} rules=${response.headers.get("x-rate-limit-ip") || ""} ip=${response.headers.get("x-rate-limit-ip-state") || ""}`,
       );
     }
+    const searchBudgetWait = longWindowBudgetWaitMs({
+      rulesHeader: probes[1].headers.get("x-rate-limit-ip"),
+      stateHeader: probes[1].headers.get("x-rate-limit-ip-state"),
+      budget: SMOKE_SEARCH_BUDGET,
+    });
+    const exchangeBudgetWait = longWindowBudgetWaitMs({
+      rulesHeader: probes[2].headers.get("x-rate-limit-ip"),
+      stateHeader: probes[2].headers.get("x-rate-limit-ip-state"),
+      budget: SMOKE_EXCHANGE_BUDGET,
+    });
+    const searchRemaining = remainingHits(
+      probes[1].headers.get("x-rate-limit-ip"),
+      probes[1].headers.get("x-rate-limit-ip-state"),
+      300,
+    );
+    const exchangeRemaining = remainingHits(
+      probes[2].headers.get("x-rate-limit-ip"),
+      probes[2].headers.get("x-rate-limit-ip-state"),
+      300,
+    );
+    waitMs = Math.max(waitMs, searchBudgetWait, exchangeBudgetWait);
+    console.log(
+      `${label} remaining search300=${searchRemaining} exchange300=${exchangeRemaining} budgetWaitMs=${Math.max(searchBudgetWait, exchangeBudgetWait)}`,
+    );
     if (waitMs <= 0 && probes.every((response) => response.ok)) {
       console.log(`trade rate-limit window is clear for ${label}`);
       return;
@@ -181,15 +233,18 @@ async function smokeLaunch(exePath, label, extraArgs = []) {
     exePath,
     ["--smoke-test", `--smoke-out=${outFile}`, `--user-data-dir=${userData}`, ...extraArgs],
     {
+      outFile,
       env: {
         ...process.env,
         POE2_SMOKE_TEST: "1",
         POE2_SMOKE_OUT: outFile,
+        POE2_SMOKE_TIMEOUT_MS: process.env.POE2_SMOKE_TIMEOUT_MS || "720000",
       },
     },
   );
   if (!existsSync(outFile)) {
-    throw new Error(`${label} 沒有寫出煙霧測試結果，結束碼 ${code}`);
+    const stuck = readStuckStep(outFile);
+    throw new Error(`${label} 沒有寫出煙霧測試結果，結束碼 ${code}${stuck ? `，停在：${stuck}` : ""}`);
   }
   const report = JSON.parse(readFileSync(outFile, "utf8"));
   writeFileSync(join(root, "release", `${label}-smoke-result.json`), `${JSON.stringify(report, null, 2)}\n`);

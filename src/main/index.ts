@@ -31,6 +31,7 @@ import { titleLooksLikeGame } from "../shared/window-title";
 import { logDirectory, logFilePath, logLine } from "./log";
 import { loadSettings, saveSettings } from "./settings";
 import { runSmokeTest } from "./smoke";
+import { finishSmokeWatchdog, setSmokeStep, startSmokeWatchdog } from "./smoke-watchdog";
 import { MarketFeatures } from "./market-features";
 import { TradeClient } from "./trade-client";
 import {
@@ -1400,6 +1401,7 @@ async function announceStartup(hotkeyOk: boolean): Promise<void> {
 }
 
 const gotLock = smokeMode || Boolean(captureDir) || app.requestSingleInstanceLock();
+if (smokeMode) startSmokeWatchdog();
 if (!gotLock) {
   app.quit();
 } else {
@@ -1408,10 +1410,16 @@ if (!gotLock) {
     showSettings();
   });
   app.whenReady().then(async () => {
+    if (smokeMode) setSmokeStep("when-ready");
     app.setAppUserModelId("tw.poe2.pricecheck");
     settings = loadSettings();
     trade = new TradeClient(join(app.getPath("userData"), "trade-cache"), () => settings);
-    if (smokeMode) trade.enableSmokeReuse();
+    if (smokeMode) {
+      trade.enableSmokeReuse();
+      // A 300s search window penalty is 1800s. Smoke must fail instead of
+      // sitting on that wait until the harness kills the process.
+      trade.setMaxRateWaitMs(6 * 60 * 1000);
+    }
     trade.setWaitListener((remainingMs) => {
       const message = rateLimitWaitMessage(remainingMs);
       logLine("交易站流量限制，等待後重試", { remainingMs });
@@ -1469,6 +1477,7 @@ if (!gotLock) {
     mascot = createMascot();
     const hotkeyOk = registerHotkeys();
     try {
+      if (smokeMode) setSmokeStep("ensure-data");
       await trade.ensureData();
       if (!trade.getLeagues().some((league) => league.id === settings.league)) {
         const preferred =
@@ -1501,6 +1510,7 @@ if (!gotLock) {
     if (smokeMode) {
       settings = saveSettings({ ...settings, searchMode: "normal" });
       overlayPinned = true;
+      setSmokeStep("run-smoke");
       const code = await runSmokeTest({
         hotkeyOk,
         hotkey: settings.hotkey,
@@ -1534,12 +1544,26 @@ if (!gotLock) {
         getWatchWindow: () => watchWindow,
         showToast: (title: string, body: string) => notify(title, body),
       });
+      finishSmokeWatchdog();
       app.exit(code);
     }
   }).catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
     logLine("啟動失敗", message);
-    dialog.showErrorBox("流亡黯道2台服查價啟動失敗", message);
+    if (smokeMode) {
+      setSmokeStep("startup-failed");
+      const out = process.argv.find((item) => item.startsWith("--smoke-out="))?.slice("--smoke-out=".length) || process.env.POE2_SMOKE_OUT || "";
+      if (out) {
+        try {
+          writeFileSync(out, `${JSON.stringify({ ok: false, started: false, stuckStep: "startup-failed", errors: [message] }, null, 2)}\n`, "utf8");
+        } catch {
+          // Harness can still read the progress file.
+        }
+      }
+      finishSmokeWatchdog();
+    } else {
+      dialog.showErrorBox("流亡黯道2台服查價啟動失敗", message);
+    }
     app.exit(1);
   });
 }

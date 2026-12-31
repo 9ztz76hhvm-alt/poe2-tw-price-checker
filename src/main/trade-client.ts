@@ -43,6 +43,7 @@ export class TradeClient {
   private readonly dataLimit = new RateLimiter();
   private waitListener: ((remainingMs: number) => void) | null = null;
   private smokeReuse = false;
+  private maxRateWaitMs = DEFAULT_RATE_WAIT_MS;
   private readonly searchCache = new Map<string, { id: string; total: number; result: string[] }>();
   private readonly fetchCache = new Map<string, PriceListing[]>();
   private readonly exchangeCache = new Map<string, ExchangeQuote[]>();
@@ -58,6 +59,10 @@ export class TradeClient {
 
   enableSmokeReuse(): void {
     this.smokeReuse = true;
+  }
+
+  setMaxRateWaitMs(maxWaitMs: number): void {
+    this.maxRateWaitMs = Math.max(1000, maxWaitMs);
   }
 
   getCatalog(): Catalog {
@@ -423,7 +428,7 @@ export class TradeClient {
     const settings = this.getSettings();
     const started = Date.now();
     for (;;) {
-      await limiter.waitTurn(DEFAULT_RATE_WAIT_MS, (remainingMs) => this.waitListener?.(remainingMs));
+      await limiter.waitTurn(this.maxRateWaitMs, (remainingMs) => this.waitListener?.(remainingMs));
       const headers = new Headers(init.headers);
       headers.set("Accept", "application/json");
       headers.set("User-Agent", USER_AGENT);
@@ -439,7 +444,7 @@ export class TradeClient {
         const retry = parseRetryAfterSeconds(response.headers.get("retry-after"));
         limiter.noteRetryAfter(retry > 0 ? retry : 5);
         this.waitListener?.(limiter.remainingMs());
-        if (Date.now() - started > DEFAULT_RATE_WAIT_MS) {
+        if (Date.now() - started > this.maxRateWaitMs) {
           throw new Error("交易站流量限制中，請稍後再查。");
         }
         continue;
